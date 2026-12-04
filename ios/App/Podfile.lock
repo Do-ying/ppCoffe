@@ -1,0 +1,22 @@
+PODS:
+  - Capacitor (8.6.3):
+    - CapacitorCordova
+  - CapacitorCordova (8.6.3)
+
+DEPENDENCIES:
+  - "Capacitor (from `../../node_modules/@capacitor/ios`)"
+  - "CapacitorCordova (from `../../node_modules/@capacitor/ios`)"
+
+EXTERNAL SOURCES:
+  Capacitor:
+    :path: "../../node_modules/@capacitor/ios"
+  CapacitorCordova:
+    :path: "../../node_modules/@capacitor/ios"
+
+SPEC CHECKSUMS:
+  Capacitor: 25815a259c80262559f9948d4e0f9513e242cea2
+  CapacitorCordova: f626648e769cb79faff38be441cc1b658665985a
+
+PODFILE CHECKSUM: 70dea341c3ed0813a1cf7b13583aff23e1e4ba33
+
+COCOAPODS: 1.16.2

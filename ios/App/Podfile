@@ -1,0 +1,39 @@
+require_relative '../../node_modules/@capacitor/ios/scripts/pods_helpers'
+
+platform :ios, '15.0'
+use_frameworks!
+
+# workaround to avoid Xcode caching of Pods that requires
+# Product -> Clean Build Folder after new Cordova plugins installed
+# Requires CocoaPods 1.6 or newer
+install! 'cocoapods', :disable_input_output_paths => true
+
+def capacitor_pods
+  pod 'Capacitor', :path => '../../node_modules/@capacitor/ios'
+  pod 'CapacitorCordova', :path => '../../node_modules/@capacitor/ios'
+
+end
+
+target 'App' do
+  capacitor_pods
+  # Add your Pods here
+end
+
+post_install do |installer|
+  assertDeploymentTarget(installer)
+end
+
+# 同步盘可能移除 CocoaPods 生成脚本的执行位，交由 shell 读取执行。
+post_integrate do |installer|
+  installer.aggregate_targets.map(&:user_project).uniq.each do |project|
+    project.targets.each do |target|
+      target.shell_script_build_phases.each do |phase|
+        script = phase.shell_script
+        if phase.name&.start_with?('[CP] ') && script.start_with?('"${PODS_ROOT}/')
+          phase.shell_script = "/bin/sh #{script}"
+        end
+      end
+    end
+    project.save
+  end
+end

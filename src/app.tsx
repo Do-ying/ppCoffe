@@ -1,7 +1,8 @@
 import { PropsWithChildren } from 'react'
-import { useLayoutEffect } from 'react'
-import { useLaunch } from '@tarojs/taro'
+import { useEffect, useLayoutEffect } from 'react'
+import Taro, { useLaunch } from '@tarojs/taro'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { pageRoute, TAB_PAGES } from './platform/navigation'
 
 import './app.scss'
 
@@ -61,7 +62,29 @@ taro-textarea-core > .taro-textarea {
 }
 
 .taro_page .page {
-  padding-top: calc(env(safe-area-inset-top) + 12px) !important;
+  padding-top: calc(var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) + 12px) !important;
+}
+
+.taro-tabbar__container {
+  --taro-tabbar-height: calc(58px + max(16px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))));
+}
+
+.taro-tabbar__container > .taro-tabbar__panel > .taro_page.taro_tabbar_page {
+  max-height: calc(100vh - var(--taro-tabbar-height));
+}
+
+.taro-tabbar__tabbar.taro-tabbar__tabbar-bottom {
+  margin-bottom: 0;
+}
+
+.taro-tabbar__tabbar-bottom .weui-tabbar {
+  align-items: flex-start;
+}
+
+.taro-tabbar__tabbar-bottom .weui-tabbar__item {
+  box-sizing: border-box;
+  min-height: 58px;
+  padding: 7px 0;
 }
 `
 
@@ -96,6 +119,54 @@ function useH5StylePatch() {
   }, [])
 }
 
+function useSwipeBack() {
+  useEffect(() => {
+    if (process.env.TARO_ENV !== 'h5' || process.env.TARO_APP_API_MODE !== 'local') return
+    let swipe: { id: number; x: number; y: number; direction: number; route: string } | undefined
+    let navigating = false
+
+    const start = (event: TouchEvent) => {
+      swipe = undefined
+      if (event.touches.length !== 1 || navigating) return
+      const target = event.target
+      if (target instanceof Element) {
+        if (target.closest('input, textarea, canvas, taro-slider-core, taro-picker-core, .filters')) return
+        const scrollView = target.closest('taro-scroll-view-core') as (HTMLElement & { scrollX?: boolean }) | null
+        if (scrollView?.scrollX) return
+      }
+      const pages = Taro.getCurrentPages()
+      const route = pageRoute(pages[pages.length - 1])
+      if (pages.length < 2 || !route || TAB_PAGES.includes(route)) return
+      const touch = event.touches[0]
+      swipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY, direction: touch.clientX <= 34 ? 1 : -1, route }
+    }
+
+    const end = (event: TouchEvent) => {
+      const began = swipe
+      swipe = undefined
+      if (!began || navigating || event.touches.length) return
+      const touch = Array.from(event.changedTouches).find(item => item.identifier === began.id)
+      if (!touch) return
+      const dx = (touch.clientX - began.x) * began.direction
+      const pages = Taro.getCurrentPages()
+      if (dx < 65 || Math.abs(touch.clientY - began.y) > dx * 0.48 ||
+        pageRoute(pages[pages.length - 1]) !== began.route) return
+      navigating = true
+      void Taro.navigateBack({ delta: 1 }).catch(() => {}).finally(() => { navigating = false })
+    }
+
+    const cancel = () => { swipe = undefined }
+    document.addEventListener('touchstart', start, { passive: true, capture: true })
+    document.addEventListener('touchend', end, { passive: true, capture: true })
+    document.addEventListener('touchcancel', cancel, true)
+    return () => {
+      document.removeEventListener('touchstart', start, true)
+      document.removeEventListener('touchend', end, true)
+      document.removeEventListener('touchcancel', cancel, true)
+    }
+  }, [])
+}
+
 function App({ children }: PropsWithChildren<any>) {
   useLaunch(() => {
     console.log(
@@ -105,6 +176,7 @@ function App({ children }: PropsWithChildren<any>) {
   })
 
   useH5StylePatch()
+  useSwipeBack()
 
   // children 是将要会渲染的页面
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>

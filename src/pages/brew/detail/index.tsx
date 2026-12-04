@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react'
-import { View, Text, Image, Textarea } from '@tarojs/components'
+import { View, Text, Image, Textarea, Picker } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../services'
 import { METHOD_MAP } from '../../../domain/methods'
 import { diagnose } from '../../../domain/diagnosis'
+import { calendarDate } from '../../../domain/rest'
 import { FLAVOR_AXIS_KEYS, type FlavorProfile } from '../../../domain/types'
+import { MAX_BREW_PHOTOS, selectBrewPhotos } from '../../../services/uploads'
+import { showSavedBrew } from '../../../platform/navigation'
 import { useBrewDraft, draftCurve } from '../../../store/useBrewDraft'
 import CurveChart from '../../../components/chart/CurveChart'
 import FlavorRadar from '../../../components/chart/FlavorRadar'
@@ -19,10 +22,14 @@ export default function BrewDetailPage() {
   const { themeClass } = useResolvedTheme()
   const router = Taro.useRouter()
   const id = router.params.id
+  const backFallback = router.params.from === 'save' ? '/pages/home/index' : '/pages/brew/list/index'
   const draft = useBrewDraft(s => s.draft)
   const reset = useBrewDraft(s => s.reset)
+  const addDraftImage = useBrewDraft(s => s.addImage)
   const queryClient = useQueryClient()
   const [saving, setSaving] = useState(false)
+  const [addingImages, setAddingImages] = useState(false)
+  const [brewDay, setBrewDay] = useState(() => calendarDate(new Date()))
   const [editingNotes, setEditingNotes] = useState<{ note: string; review: string }>()
 
   const { data: record, isError } = useQuery({
@@ -81,8 +88,52 @@ export default function BrewDetailPage() {
   const noteText = record ? record.flavor.note ?? record.notes : draft.note
   const images = record ? record.images ?? [] : draft.images
 
+  const addImages = async () => {
+    if (addingImages || saving) return
+    setAddingImages(true)
+    try {
+      const uploaded = await selectBrewPhotos(images.length)
+      if (!uploaded.length) return
+      if (record) {
+        const updated = await api.updateBrew(record.id, { images: [...images, ...uploaded] })
+        queryClient.setQueryData(['brew', record.id], updated)
+        void queryClient.invalidateQueries({ queryKey: ['brews'] })
+        void queryClient.invalidateQueries({ queryKey: ['beanBrews', record.beanId] })
+      } else {
+        uploaded.forEach(addDraftImage)
+      }
+    } catch (error) {
+      void Taro.showToast({ title: error instanceof Error ? error.message : '照片保存失败', icon: 'none' })
+    } finally {
+      setAddingImages(false)
+    }
+  }
+
+  const changeBrewDay = async (day: string) => {
+    if (!record) {
+      setBrewDay(day)
+      return
+    }
+    const date = new Date(record.brewDate)
+    if (calendarDate(date) === day || saving || addingImages) return
+    const [year, month, dateNumber] = day.split('-').map(Number)
+    date.setFullYear(year, month - 1, dateNumber)
+    setSaving(true)
+    try {
+      const updated = await api.updateBrew(record.id, { brewDate: date.toISOString() })
+      queryClient.setQueryData(['brew', record.id], updated)
+      void queryClient.invalidateQueries({ queryKey: ['brews'] })
+      void queryClient.invalidateQueries({ queryKey: ['beanBrews', record.beanId] })
+      void queryClient.invalidateQueries({ queryKey: ['summary'] })
+    } catch {
+      void Taro.showToast({ title: '冲煮日期保存失败', icon: 'none' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const save = async () => {
-    if (saving || !draft.beanId) return
+    if (saving || addingImages || !draft.beanId) return
     setSaving(true)
     try {
       const created = await api.createBrew({
@@ -95,15 +146,15 @@ export default function BrewDetailPage() {
         flavor,
         notes: draft.note,
         review: draft.review,
+        brewDate: (brewDay === calendarDate(new Date()) ? new Date() : new Date(brewDay + 'T12:00:00')).toISOString(),
         images: draft.images
       })
       queryClient.setQueryData(['brew', created.id], created)
       void queryClient.invalidateQueries({ queryKey: ['brews'] })
       void queryClient.invalidateQueries({ queryKey: ['beanBrews', draft.beanId] })
       void queryClient.invalidateQueries({ queryKey: ['summary'] })
-      Taro.showToast({ title: '已保存', icon: 'success' })
-      await Taro.redirectTo({ url: `/pages/brew/detail/index?id=${created.id}` })
       reset()
+      await showSavedBrew(created.id)
     } catch (error: unknown) {
       Taro.showToast({ title: error instanceof Error ? error.message : '保存失败', icon: 'none' })
     } finally {
@@ -111,7 +162,7 @@ export default function BrewDetailPage() {
     }
   }
   const saveNotes = async () => {
-    if (!record || !editingNotes || saving) return
+    if (!record || !editingNotes || saving || addingImages) return
     setSaving(true)
     try {
       const updated = await api.updateBrew(record.id, {
@@ -133,7 +184,7 @@ export default function BrewDetailPage() {
   if (id && !record) {
     return (
       <View className={`page ${themeClass}`}>
-        <BackBar fallback="/pages/brew/list/index" />
+        <BackBar fallback={backFallback} />
         <View className="empty">{isError ? '读取冲煮记录失败' : '加载中…'}</View>
       </View>
     )
@@ -142,7 +193,7 @@ export default function BrewDetailPage() {
   if (!method) {
     return (
       <View className={`page ${themeClass}`}>
-        <BackBar fallback="/pages/brew/list/index" />
+        <BackBar fallback={backFallback} />
         <View className="empty">数据不完整</View>
       </View>
     )
@@ -155,15 +206,10 @@ export default function BrewDetailPage() {
 
   return (
     <View className={`page ${themeClass}`}>
-      <BackBar fallback="/pages/brew/list/index" />
+      <BackBar fallback={backFallback} />
       <View className="page__header">
         <Text className="eyebrow">{method.name.toUpperCase()}</Text>
         <Text className="page__title">{bean?.name ?? '未指定豆子'}</Text>
-        {record && (
-          <Text className="dim method-sub">
-            {new Date(record.brewDate).toLocaleDateString()}
-          </Text>
-        )}
         {roast && <Text className="dim method-sub">烘焙炉次 · {roast.batchNo}</Text>}
         {record && bean?.kind === 'green' && !record.roastBatchId && (
           <Text className="dim method-sub">烘焙炉次 · 历史未指定</Text>
@@ -173,6 +219,17 @@ export default function BrewDetailPage() {
       <View className="page__body">
         {/* 参数 */}
         <View className="panel">
+          <View className="data-row">
+            <Text className="data-row__label">冲煮日期</Text>
+            <Picker
+              mode="date"
+              disabled={saving || addingImages}
+              value={record ? calendarDate(new Date(record.brewDate)) : brewDay}
+              onChange={event => void changeBrewDay(String(event.detail.value))}
+            >
+              <Text className="data-row__value signal">{record ? calendarDate(new Date(record.brewDate)) : brewDay} ›</Text>
+            </Picker>
+          </View>
           <View className="data-row">
             <Text className="data-row__label">粉量</Text>
             <Text className="data-row__value">{params.doseGrams} g</Text>
@@ -261,18 +318,24 @@ export default function BrewDetailPage() {
         )}
 
         {/* 图片备注 */}
-        {!!images.length && (
-          <View className="block">
-            <Text className="section-title">图片备注</Text>
+        <View className="block">
+          <View className="block__head">
+            <Text className="section-title">冲煮照片</Text>
+            <Text className="signal" onClick={addingImages || saving || images.length >= MAX_BREW_PHOTOS ? undefined : addImages}>
+              {addingImages ? '处理中…' : `添加照片 ${images.length}/${MAX_BREW_PHOTOS}`}
+            </Text>
+          </View>
+          {!!images.length && (
             <View className="img-grid">
               {images.map(img => (
                 <View className="img-grid__item" key={img.id}>
-                  <Image className="img-grid__img" src={img.url} mode="aspectFill" />
+                  <Image className="img-grid__img" src={img.url} mode="aspectFill"
+                    onClick={() => void Taro.previewImage({ urls: images.map(item => item.url), current: img.url })} />
                 </View>
               ))}
             </View>
-          </View>
-        )}
+          )}
+        </View>
 
         {/* 曲线 */}
         <View className="block">
@@ -332,7 +395,7 @@ export default function BrewDetailPage() {
         )}
         {!id && (
           <View className="actions">
-            <View className="btn btn--primary" onClick={saving || !beanId ? undefined : save}>
+            <View className="btn btn--primary" onClick={saving || addingImages || !beanId ? undefined : save}>
               {saving ? '保存中…' : '保存冲煮记录'}
             </View>
           </View>

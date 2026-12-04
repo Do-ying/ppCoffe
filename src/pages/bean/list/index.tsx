@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
-import { View, Text, Image } from '@tarojs/components'
+import { Button, View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../../services'
 import { ROAST_LEVEL_LABELS } from '../../../domain/types'
+import { restStageInfo } from '../../../domain/rest'
+import { usePeakWindows } from '../../../store/usePeakWindows'
 import { useResolvedTheme } from '../../../store/useTheme'
 import Icon from '../../../components/icon'
 
@@ -30,116 +32,187 @@ const KIND_LABEL: Record<string, string> = {
   purchased_roasted: '成品豆'
 }
 
+const VIEW_KEY = 'ppcoffe.beanView'
+const VIEW_OPTIONS = [
+  { value: 'stack', label: '堆叠' },
+  { value: 'expanded', label: '展开' }
+] as const
+type BeanView = typeof VIEW_OPTIONS[number]['value']
+const CARD_TONES = ['leaf', 'blue', 'gold', 'plum', 'rose', 'copper']
+
 export default function BeanListPage() {
   const { themeClass } = useResolvedTheme()
+  const [beanView, setBeanView] = useState<BeanView>(() => {
+    try {
+      return Taro.getStorageSync(VIEW_KEY) === 'expanded' ? 'expanded' : 'stack'
+    } catch {
+      return 'stack'
+    }
+  })
   const [failedCovers, setFailedCovers] = useState<Record<string, string>>({})
-  const { data: beans } = useQuery({ queryKey: ['beans'], queryFn: api.listBeans })
+  const defaultWindow = usePeakWindows(state => state.defaultWindow)
+  const beanWindows = usePeakWindows(state => state.beanWindows)
+  const { data: beans } = useQuery({ queryKey: ['beans', 'newest'], queryFn: api.listNewestBeans })
   const { data: brews } = useQuery({ queryKey: ['brews'], queryFn: () => api.listBrews() })
   const { data: roasts } = useQuery({ queryKey: ['roasts'], queryFn: api.listRoasts })
 
-  const rows = useMemo(
-    () =>
-      (beans?.items ?? []).map(b => ({
-        bean: b,
-        // 养豆阶段由后端统一计算（与豆子详情、首页摘要同一套口径）
-        stage: b.restStage?.stage ?? 'unknown',
-        days: b.restStage?.days ?? 0,
-        brewCount: (brews?.items ?? []).filter(x => x.beanId === b.id).length,
-        roastCount: (roasts?.items ?? []).filter(x => x.beanId === b.id).length
-      })),
-    [beans, brews, roasts]
-  )
+  const rows = useMemo(() => {
+    const sorted = [...(beans?.items ?? [])].sort((a, b) =>
+      (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0) || b.id.localeCompare(a.id)
+    )
+    let previousTone = -1
+
+    return sorted.map(bean => {
+      // 用豆子 ID 生成色系，切换视图和刷新页面时保留配色。
+      let hash = 0
+      for (const char of bean.id) {
+        hash = (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0
+      }
+      const baseTone = hash % CARD_TONES.length
+      const tone = baseTone === previousTone ? (baseTone + 1) % CARD_TONES.length : baseTone
+      previousTone = tone
+
+      const rest = restStageInfo(bean.kind === 'green' ? bean.restStage?.roastDate : bean.roastDate,
+        undefined, beanWindows[bean.id] ?? defaultWindow)
+      return {
+        bean,
+        tone: CARD_TONES[tone],
+        stage: rest.stage,
+        days: rest.days,
+        roastDate: rest.roastDate,
+        brewCount: (brews?.items ?? []).filter(brew => brew.beanId === bean.id).length,
+        roastCount: (roasts?.items ?? []).filter(roast => roast.beanId === bean.id).length
+      }
+    })
+  }, [beans, brews, roasts, beanWindows, defaultWindow])
+
+  const changeView = (view: BeanView) => {
+    setBeanView(view)
+    try {
+      Taro.setStorageSync(VIEW_KEY, view)
+    } catch {
+      Taro.showToast({ title: '视图仅在本次使用中生效', icon: 'none' })
+    }
+  }
+
+  const expanded = beanView === 'expanded'
 
   return (
-    <View className={`page ${themeClass}`}>
-      <View className="page__header">
-        <Text className="eyebrow">BEAN WAREHOUSE</Text>
-        <Text className="page__title">豆仓</Text>
-        <Text className="dim list-sub">
-          共 {rows.length} 支 · 冲煮与烘焙曲线都挂在具体豆子上
-        </Text>
+    <View className={`page bean-library ${themeClass}`}>
+      <View className="page__header bean-library__header">
+        <View className="bean-library__heading">
+          <Text className="page__title">豆仓</Text>
+          <Text className="bean-library__english">Bean library</Text>
+        </View>
+        <Button
+          className="bean-library__add"
+          onClick={() => Taro.navigateTo({ url: '/pages/bean/edit/index' })}
+        >
+          添加豆子
+        </Button>
       </View>
 
       <View className="page__body">
         {rows.length ? (
-          <View className="bean-list">
-            {rows.map(({ bean, days, stage, brewCount, roastCount }) => (
-              <View
-                className="bean"
-                key={bean.id}
-                onClick={() => Taro.navigateTo({ url: `/pages/bean/detail/index?id=${bean.id}` })}
-              >
-                <View className="bean__head">
-                  {bean.imageUrl && failedCovers[bean.id] !== bean.imageUrl ? (
-                    <Image className="bean__cover" src={bean.imageUrl} mode="aspectFill"
-                      onError={() => setFailedCovers(previous => ({ ...previous, [bean.id]: bean.imageUrl as string }))} />
-                  ) : (
-                    <View className="bean__cover bean__cover--empty"><Icon name="bean" /></View>
-                  )}
-                  <View className="bean__head-main">
-                    <Text className="bean__name">{bean.name}</Text>
-                    <Text className="bean__score mono">
-                      {bean.restStage?.days == null ? (bean.kind === 'green' ? '待烘焙' : '日期未知') : `${days}天`}
+          <>
+            <View className="bean-library__toolbar">
+              <Text className="bean-library__count">{rows.length} 支咖啡豆</Text>
+              <View className="bean-view-toggle" ariaRole="radiogroup" ariaLabel="豆仓视图">
+                {VIEW_OPTIONS.map(option => (
+                  <Button
+                    key={option.value}
+                    className={beanView === option.value ? 'bean-view-option bean-view-option--active' : 'bean-view-option'}
+                    ariaRole="radio"
+                    ariaChecked={beanView === option.value}
+                    onClick={() => changeView(option.value)}
+                  >
+                    {option.label}
+                  </Button>
+                ))}
+              </View>
+            </View>
+            <View className={expanded ? 'bean-list' : 'bean-list bean-list--stacked'}>
+              {rows.map(({ bean, tone, days, stage, roastDate, brewCount, roastCount }) => (
+                <View
+                  className={`bean-card bean-card--${tone}`}
+                  key={bean.id}
+                  onClick={() => Taro.navigateTo({ url: `/pages/bean/detail/index?id=${bean.id}` })}
+                >
+                  <View className="bean-card__header-line">
+                    <Text className="bean-card__origin">
+                      {[bean.origin.region || bean.origin.country, bean.origin.farm].filter(Boolean).join(' · ') || '产地未填写'}
                     </Text>
+                    <View className="bean-card__type">
+                      <Text className={bean.kind ? 'dim' : 'danger'}>
+                        {bean.kind ? KIND_LABEL[bean.kind] : '待确认类型'}
+                      </Text>
+                      {bean.kind === 'purchased_roasted' && bean.roastLevel && (
+                        <Text className="dim">
+                          {ROAST_LEVEL_LABELS[bean.roastLevel]}
+                        </Text>
+                      )}
+                    </View>
+                  </View>
+                  <View className="bean-card__head">
+                    <Text className="bean-card__name">{bean.name}</Text>
+                    {bean.imageUrl && failedCovers[bean.id] !== bean.imageUrl ? (
+                      <Image className="bean-card__cover" src={bean.imageUrl} mode="aspectFill"
+                        onError={() => setFailedCovers(previous => ({ ...previous, [bean.id]: bean.imageUrl as string }))} />
+                    ) : (
+                      <View className="bean-card__cover bean-card__cover--empty"><Icon name="bean" /></View>
+                    )}
+                  </View>
+                  <View className="bean-card__fields">
+                    <View>
+                      <Text className="bean-card__field-label">处理方式</Text>
+                      <Text>{PROCESS_LABEL[bean.process] ?? '—'}</Text>
+                    </View>
+                    <View>
+                      <Text className="bean-card__field-label">海拔</Text>
+                      <Text>{bean.origin.altitudeMasl == null ? '—' : `${bean.origin.altitudeMasl} m`}</Text>
+                    </View>
+                    <View>
+                      <Text className="bean-card__field-label">豆种</Text>
+                      <Text>{bean.origin.variety || '—'}</Text>
+                    </View>
+                  </View>
+                  {expanded && (
+                    <>
+                      {(bean.roaster || (bean.origin.region && bean.origin.country)) && (
+                        <Text className="bean-card__source">
+                          {[bean.origin.region && bean.origin.country, bean.roaster].filter(Boolean).join(' · ')}
+                        </Text>
+                      )}
+                      {bean.tags.length > 0 && (
+                        <View className="bean-card__tags">
+                          {bean.tags.map(tag => <Text className="tag" key={tag}>{tag}</Text>)}
+                        </View>
+                      )}
+                      <View className="bean-card__history">
+                        <Text className={stage === 'peak' ? 'signal' : stage === 'resting' ? 'warn' : 'dim'}>
+                          {days == null && bean.kind === 'green' ? '待烘焙' : STAGE_LABEL[stage]}
+                          {days != null ? ` · ${days} 天` : ''}
+                        </Text>
+                        {roastDate && <Text>烘焙 {roastDate}</Text>}
+                        <Text>{brewCount} 冲煮 · {roastCount} 烘焙</Text>
+                      </View>
+                    </>
+                  )}
+                  <View className="bean-card__foot">
+                    <Text>
+                      {bean.remainingGrams == null ? '库存待核对' : `剩余 ${bean.remainingGrams} g`}
+                    </Text>
+                    <Text>{bean.costPerGram == null ? '未填写采购价' : `¥${bean.costPerGram.toFixed(4)}／克`}</Text>
                   </View>
                 </View>
-                <Text className="mute bean__sub">
-                  {bean.roaster} · {bean.origin.country}
-                  {bean.origin.region ? ` ${bean.origin.region}` : ''}
-                </Text>
-                <View className="bean__tags">
-                  {bean.kind ? (
-                    <Text className="tag tag--active">{KIND_LABEL[bean.kind]}</Text>
-                  ) : (
-                    <Text className="tag tag--danger">待确认类型</Text>
-                  )}
-                  {bean.kind !== 'green' && bean.roastLevel && (
-                    <Text className="tag">{ROAST_LEVEL_LABELS[bean.roastLevel]}</Text>
-                  )}
-                  <Text className="tag">{PROCESS_LABEL[bean.process]}</Text>
-                  {bean.tags.map(t => (
-                    <Text className="tag" key={t}>
-                      {t}
-                    </Text>
-                  ))}
-                </View>
-                <View className="bean__foot">
-                  <Text className="mono mute">
-                    {bean.restStage?.roastDate
-                      ? `烘焙 ${bean.restStage.roastDate}`
-                      : bean.kind === 'green' ? '未烘焙' : '烘焙日期未知'}
-                  </Text>
-                  <Text className="mono mute">
-                    {bean.remainingGrams == null
-                      ? '库存待核对'
-                      : `剩余 ${bean.remainingGrams}g`}
-                  </Text>
-                  <Text
-                    className={
-                      stage === 'peak' ? 'signal' : stage === 'resting' ? 'warn' : 'danger'
-                    }
-                  >
-                    {STAGE_LABEL[stage]}
-                  </Text>
-                  <Text className="mono mute">{brewCount} 冲煮 · {roastCount} 烘焙</Text>
-                </View>
-              </View>
-            ))}
-          </View>
+              ))}
+            </View>
+          </>
         ) : (
           <View className="empty">
             豆仓还是空的{'\n'}先添加一支豆子，冲煮与烘焙记录都会挂在它下面
           </View>
         )}
-
-        <View className="actions">
-          <View
-            className="btn btn--primary"
-            onClick={() => Taro.navigateTo({ url: '/pages/bean/edit/index' })}
-          >
-            添加豆子
-          </View>
-        </View>
       </View>
     </View>
   )

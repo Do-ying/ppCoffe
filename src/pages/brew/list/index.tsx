@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { View, Text, ScrollView } from '@tarojs/components'
 import Taro from '@tarojs/taro'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { api } from '../../../services'
 import { BREW_METHODS } from '../../../domain/methods'
+import { calendarDate } from '../../../domain/rest'
+import BackBar from '../../../components/back-bar'
 
 import './index.scss'
 import { useResolvedTheme } from '../../../store/useTheme'
@@ -11,25 +13,28 @@ import { useResolvedTheme } from '../../../store/useTheme'
 export default function BrewListPage() {
   const { themeClass } = useResolvedTheme()
   const [filter, setFilter] = useState<string>('all')
-  const { data: brews } = useQuery({ queryKey: ['brews'], queryFn: () => api.listBrews() })
+  const history = useInfiniteQuery({
+    queryKey: ['brews', 'history', filter],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => api.listBrews({
+      method: filter === 'all' ? undefined : filter,
+      limit: 20,
+      cursor: pageParam ?? undefined
+    }),
+    getNextPageParam: page => page.pagination?.nextCursor ?? undefined
+  })
   const { data: beans } = useQuery({ queryKey: ['beans'], queryFn: api.listBeans })
 
-  const list = useMemo(() => {
-    const items = brews?.items ?? []
-    return filter === 'all' ? items : items.filter(b => b.method === filter)
-  }, [brews, filter])
-
-  const usedMethods = useMemo(() => {
-    const ids = new Set((brews?.items ?? []).map(b => b.method))
-    return BREW_METHODS.filter(m => ids.has(m.id))
-  }, [brews])
+  const loadedRecords = (history.data?.pages ?? []).flatMap(page => page.items)
+  const list = [...new Map(loadedRecords.map(item => [item.id, item])).values()]
 
   return (
     <View className={`page ${themeClass}`}>
+      <BackBar />
       <View className="page__header">
         <Text className="eyebrow">BREW LOG</Text>
-        <Text className="page__title">冲煮记录</Text>
-        <Text className="dim list-sub">共 {list.length} 条记录</Text>
+        <Text className="page__title">记录</Text>
+        <Text className="dim list-sub">已加载 {list.length} 条冲煮记录</Text>
       </View>
 
       <View className="page__body">
@@ -40,7 +45,7 @@ export default function BrewListPage() {
           >
             全部
           </View>
-          {usedMethods.map(m => (
+          {BREW_METHODS.map(m => (
             <View
               key={m.id}
               className={filter === m.id ? 'filter-chip filter-chip--active' : 'filter-chip'}
@@ -56,7 +61,7 @@ export default function BrewListPage() {
             {list.map((b, i) => {
               const method = BREW_METHODS.find(m => m.id === b.method)
               const bean = beans?.items.find(x => x.id === b.beanId)
-              const pts = b.curve.points
+              const pts = b.curve?.points ?? []
               const dur = pts.length ? pts[pts.length - 1].t : 0
               const w = pts.length ? pts[pts.length - 1].w : 0
               return (
@@ -77,7 +82,7 @@ export default function BrewListPage() {
                   <View className="list-row__side">
                     <Text className="mono list-row__score">{b.flavor.overall}</Text>
                     <Text className="mute list-row__meta">
-                      {new Date(b.brewDate).toLocaleDateString().slice(5)}
+                      {calendarDate(new Date(b.brewDate))}
                     </Text>
                   </View>
                 </View>
@@ -85,7 +90,17 @@ export default function BrewListPage() {
             })}
           </View>
         ) : (
-          <View className="empty">这个筛选下还没有记录</View>
+          <View className="empty">{history.isPending ? '正在加载记录…' : history.isError ? '记录加载失败' : '这个筛选下还没有记录'}</View>
+        )}
+        {(history.hasNextPage || history.isError) && (
+          <View className="actions">
+            <View className="btn btn--ghost" onClick={history.isFetching ? undefined : () => {
+              if (history.hasNextPage) void history.fetchNextPage()
+              else void history.refetch()
+            }}>
+              {history.isFetching ? '加载中…' : history.isError ? '重试' : '加载更多'}
+            </View>
+          </View>
         )}
       </View>
     </View>

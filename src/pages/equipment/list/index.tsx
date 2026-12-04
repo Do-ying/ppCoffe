@@ -1,11 +1,10 @@
 import { useMemo } from 'react'
-import { View, Text } from '@tarojs/components'
+import { View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../../services'
 import type { Equipment } from '../../../domain/types'
 import { useResolvedTheme } from '../../../store/useTheme'
-import BackBar from '../../../components/back-bar'
 
 import './index.scss'
 
@@ -44,7 +43,6 @@ export default function EquipmentListPage() {
 
   return (
     <View className={`page ${themeClass}`}>
-      <BackBar fallback="/pages/settings/index" />
       <View className="page__header">
         <Text className="eyebrow">EQUIPMENT</Text>
         <Text className="page__title">器具</Text>
@@ -64,6 +62,7 @@ export default function EquipmentListPage() {
                   className={i > 0 ? 'list-row list-row--bordered' : 'list-row'}
                   onClick={() => Taro.navigateTo({ url: `/pages/equipment/edit/index?id=${e.id}` })}
                 >
+                  {e.imageUrl && <Image className="equipment-thumbnail" src={e.imageUrl} mode="aspectFill" />}
                   <View className="list-row__main">
                     <Text className="list-row__title">{e.name}</Text>
                     <Text className="mute list-row__sub">

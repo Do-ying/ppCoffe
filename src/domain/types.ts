@@ -417,6 +417,8 @@ export interface Equipment {
   name: string
   brand?: string
   model?: string
+  imageUrl?: string | null
+  imageKey?: string | null
   /** 磨豆机刻度基准（如「EK43 #22 = 0.8mm」） */
   notes?: string
   createdAt?: string

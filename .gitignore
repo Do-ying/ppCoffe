@@ -35,6 +35,8 @@ backend/minio/mc
 # H5 构建产物
 dist-h5/
 dist-h5-test/
+dist-h5-mock/
+dist-h5-ios/
 
 # 探测用临时文件
 _mcp_*.py

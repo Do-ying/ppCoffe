@@ -44,7 +44,7 @@ export default function CurveChart({
   const width = useMemo(() => {
     try {
       const sys = Taro.getSystemInfoSync()
-      return Math.max(280, sys.windowWidth - 48)
+      return Math.max(240, sys.windowWidth - 48)
     } catch {
       return 320
     }
@@ -56,23 +56,23 @@ export default function CurveChart({
     if (!ctx) return false
     const C = chartPalette(theme)
     const padL = 40
-    const padR = 14
-    const padT = 16
+    const padR = showFlow ? 34 : 20
+    const padT = 24
     const padB = 28
     const w = width - padL - padR
     const h = height - padT - padB
 
-    const maxT = points[points.length - 1].t || 1
+    const maxT = Math.max(points[points.length - 1].t, ...overlays.map(o => o.points[o.points.length - 1]?.t ?? 0), 1)
     const maxW = Math.max(
       ...points.map(p => p.w),
       ...overlays.flatMap(o => o.points.map(p => p.w)),
       1
     )
-    const maxFlow = Math.max(...points.map(p => p.flow), 0.1)
+    const maxFlow = Math.ceil(Math.max(...points.map(p => p.flow), 1))
 
     const X = (t: number) => padL + (t / maxT) * w
     const Y = (v: number) => padT + h - (v / maxW) * h
-    const YF = (v: number) => padT + h - (v / maxFlow) * h * 0.5
+    const YF = (v: number) => padT + h - (v / maxFlow) * h
 
     // 阶段色带
     stages.forEach(s => {
@@ -94,27 +94,36 @@ export default function CurveChart({
       ctx.lineTo(padL + w, y)
       ctx.stroke()
     }
-    ctx.setFillStyle(C.textMute)
-    ctx.setFontSize(9)
+    ctx.setFillStyle(C.signal)
+    ctx.setFontSize(10)
+    ctx.fillText('注水 (g)', 5, 13)
     for (let i = 0; i <= 4; i++) {
       const v = maxW * (1 - i / 4)
-      ctx.fillText(`${Math.round(v)}g`, 6, padT + (h / 4) * i + 3)
+      ctx.fillText(`${Math.round(v)}`, 6, padT + (h / 4) * i + 3)
+    }
+    if (showFlow) {
+      ctx.setFillStyle(C.stage.preinfusion)
+      ctx.fillText('流速 (g/s)', width - 59, 13)
+      for (let i = 0; i <= 4; i++) {
+        ctx.fillText(String(Number((maxFlow * (1 - i / 4)).toFixed(1))), width - padR + 5, padT + (h / 4) * i + 3)
+      }
     }
 
     // X 轴时间刻度
-    ctx.setFillStyle(C.textMute)
+    ctx.setFillStyle(C.textDim)
     for (let i = 0; i <= 3; i++) {
       const t = (maxT / 3) * i
       const x = X(t)
-      ctx.fillText(`${Math.round(t)}s`, x - 8, height - 10)
+      const seconds = Math.round(t)
+      ctx.fillText(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`, x - 11, height - 10)
     }
 
     // 对比曲线（先画，压在主曲线下方）
     overlays.forEach(o => {
       if (!o.points.length) return
-      ctx.setStrokeStyle(o.color || C.amber)
+      ctx.setStrokeStyle(o.color || C.textDim)
       ctx.setLineWidth(1.5)
-      ctx.setGlobalAlpha(0.75)
+      ctx.setLineDash([4, 4], 0)
       ctx.beginPath()
       o.points.forEach((p, i) => {
         const x = X(p.t)
@@ -123,14 +132,13 @@ export default function CurveChart({
         else ctx.lineTo(x, y)
       })
       ctx.stroke()
-      ctx.setGlobalAlpha(1)
+      ctx.setLineDash([], 0)
     })
 
     // 瞬时流速（次轴）
     if (showFlow) {
-      ctx.setStrokeStyle(C.amber)
-      ctx.setLineWidth(1)
-      ctx.setGlobalAlpha(0.7)
+      ctx.setStrokeStyle(C.stage.preinfusion)
+      ctx.setLineWidth(1.5)
       ctx.beginPath()
       points.forEach((p, i) => {
         const x = X(p.t)
@@ -139,7 +147,6 @@ export default function CurveChart({
         else ctx.lineTo(x, y)
       })
       ctx.stroke()
-      ctx.setGlobalAlpha(1)
     }
 
     // 主曲线

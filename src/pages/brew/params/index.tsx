@@ -48,7 +48,7 @@ export default function ParamsPage() {
   const ratioIssue = issues.find(i => i.field === 'ratio')
 
   return (
-    <View className="page">
+    <View className={`page ${themeClass}`}>
       <BackBar fallback="/pages/brew/list/index" />
       <View className="page__header">
         <Text className="eyebrow">{method.category.toUpperCase()}</Text>
@@ -138,8 +138,8 @@ export default function ParamsPage() {
         <View className="block">
           <View className="block__head">
             <Text className="section-title">器具</Text>
-            <Text className="mute" onClick={() => Taro.navigateTo({ url: '/pages/equipment/list/index' })}>
-              管理
+            <Text className="signal" onClick={() => Taro.navigateTo({ url: '/pages/equipment/edit/index?from=brew' })}>
+              新增器具
             </Text>
           </View>
 
@@ -178,7 +178,7 @@ export default function ParamsPage() {
           )}
 
           {!equipment.length && (
-            <View className="empty empty--inline">还没有添加器具，先去「管理」里创建</View>
+            <View className="empty empty--inline">还没有添加器具</View>
           )}
         </View>
 

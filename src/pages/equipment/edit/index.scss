@@ -68,3 +68,25 @@
   color: var(--danger);
   border-color: var(--danger);
 }
+
+.equipment-cover {
+  margin-top: var(--sp-2);
+  height: 240rpx;
+  background: var(--surface);
+  border-radius: var(--r-md);
+}
+
+.equipment-cover__image {
+  width: 100%;
+  height: 100%;
+}
+
+.equipment-cover__actions {
+  display: flex;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.equipment-cover__actions .btn {
+  flex: 1;
+}

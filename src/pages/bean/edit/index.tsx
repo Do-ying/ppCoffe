@@ -1,19 +1,36 @@
 import { useEffect, useState } from 'react'
-import { View, Text, Input, Textarea, Image } from '@tarojs/components'
+import { View, Text, Input, Textarea, Image, Picker } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../services'
 import { ROAST_LEVEL_LABELS } from '../../../domain/types'
 import type { Bean, BeanKind } from '../../../domain/types'
+import { BEAN_PRESETS, type BeanPreset } from '../../../domain/beanPresets'
+import { calendarDate } from '../../../domain/rest'
 import { useResolvedTheme } from '../../../store/useTheme'
 import { pickImages, type PickedImage } from '../../../platform/image'
-import { uploadBeanCover } from '../../../services/uploads'
+import { uploadCoverImage } from '../../../services/uploads'
 import BackBar from '../../../components/back-bar'
 
 import './index.scss'
 
 const PROCESSES: Bean['process'][] = ['washed', 'natural', 'honey', 'anaerobic', 'other']
 const ROASTS = ['light', 'medium', 'medium_dark', 'dark'] as const
+const DIGITS = '0123456789'.split('')
+const ALTITUDE_WHEELS = [DIGITS, DIGITS, DIGITS, DIGITS]
+
+const uniqueOptions = (values: (string | undefined)[]) => [...new Set(values.filter((value): value is string => !!value))]
+
+function SelectLink({ options, label = '选择', onSelect }: {
+  options: string[]; label?: string; onSelect: (index: number) => void
+}) {
+  if (!options.length) return null
+  return (
+    <Picker mode="selector" range={options} onChange={e => onSelect(Number(e.detail.value))}>
+      <Text className="bean-edit__picker signal">{label}</Text>
+    </Picker>
+  )
+}
 
 const PROCESS_LABELS: Record<Bean['process'], string> = {
   washed: '水洗',
@@ -46,6 +63,7 @@ export default function BeanEditPage() {
     queryFn: () => api.getBean(id as string),
     enabled: !!id
   })
+  const { data: library } = useQuery({ queryKey: ['beans'], queryFn: api.listBeans })
 
   const [name, setName] = useState('')
   const [roaster, setRoaster] = useState('')
@@ -71,6 +89,13 @@ export default function BeanEditPage() {
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const coverUrl = pickedCover?.path ?? (removeExistingCover ? null : existing?.imageUrl)
+  const presets = [...(library?.items ?? []).filter(bean => bean.id !== id), ...BEAN_PRESETS]
+  const countryPresets = presets.filter(preset => preset.origin.country === country.trim())
+  const matchingPresets = countryPresets.filter(preset => !region.trim() || preset.origin.region === region.trim())
+  const countries = uniqueOptions(presets.map(preset => preset.origin.country))
+  const regions = uniqueOptions(countryPresets.map(preset => preset.origin.region))
+  const farms = uniqueOptions(matchingPresets.map(preset => preset.origin.farm))
+  const todayString = calendarDate(new Date())
 
   useEffect(() => {
     if (!existing || loaded) return
@@ -80,7 +105,7 @@ export default function BeanEditPage() {
       setCountry(found.origin.country || '')
       setRegion(found.origin.region || '')
       setFarm(found.origin.farm || '')
-      setAltitude(found.origin.altitudeMasl ? String(found.origin.altitudeMasl) : '')
+      setAltitude(found.origin.altitudeMasl == null ? '' : String(found.origin.altitudeMasl))
       setVariety(found.origin.variety || '')
       setProcess(found.process)
       setRoastLevel(found.roastLevel ?? 'light')
@@ -100,9 +125,37 @@ export default function BeanEditPage() {
         setPickedCover(picked)
         setUploadedCover(undefined)
       }
-    } catch {
-      // 用户可以取消选图。
+    } catch (error) {
+      void Taro.showToast({ title: error instanceof Error ? error.message : '无法读取图片', icon: 'none' })
     }
+  }
+
+  const applyOrigin = (origin: BeanPreset['origin']) => {
+    setCountry(origin.country)
+    setRegion(origin.region ?? '')
+    setFarm(origin.farm ?? '')
+    setAltitude(origin.altitudeMasl == null ? '' : String(origin.altitudeMasl))
+    setVariety(origin.variety ?? '')
+  }
+
+  const applyPreset = (preset?: BeanPreset) => {
+    if (!preset) return
+    if (!name.trim()) setName(preset.name)
+    applyOrigin(preset.origin)
+    setProcess(preset.process)
+  }
+
+  const changeCountry = (value: string) => {
+    if (country.trim() !== value.trim()) {
+      setRegion('')
+      setFarm('')
+    }
+    setCountry(value)
+  }
+
+  const changeRegion = (value: string) => {
+    if (region.trim() !== value.trim()) setFarm('')
+    setRegion(value)
   }
 
   const removeCover = () => {
@@ -138,6 +191,11 @@ export default function BeanEditPage() {
       return
     }
     const costCents = costText ? Math.round(Number(costText) * 100) : null
+    const altitudeMasl = altitude.trim() ? Number(altitude) : undefined
+    if (altitudeMasl !== undefined && !Number.isInteger(altitudeMasl)) {
+      Taro.showToast({ title: '海拔请填写整数米', icon: 'none' })
+      return
+    }
 
     const payload: Partial<Bean> = {
       name: name.trim(),
@@ -147,7 +205,7 @@ export default function BeanEditPage() {
         country: country.trim(),
         region: region.trim() || undefined,
         farm: farm.trim() || undefined,
-        altitudeMasl: altitude ? Number(altitude) : undefined,
+        altitudeMasl,
         variety: variety.trim() || undefined
       },
       process,
@@ -162,7 +220,7 @@ export default function BeanEditPage() {
     setSaving(true)
     try {
       if (pickedCover) {
-        const uploaded = uploadedCover ?? await uploadBeanCover(pickedCover.path, pickedCover.size)
+        const uploaded = uploadedCover ?? await uploadCoverImage('bean', pickedCover.path, pickedCover.size)
         setUploadedCover(uploaded)
         payload.sourceFileKey = uploaded.objectKey
       } else if (removeExistingCover) {
@@ -186,7 +244,7 @@ export default function BeanEditPage() {
 
   if (id && !loaded) {
     return (
-      <View className={`page ${themeClass}`}>
+      <View className={`page bean-edit ${themeClass}`}>
         <BackBar fallback="/pages/bean/list/index" />
         <Text>{isError ? '读取豆子失败' : '加载中…'}</Text>
       </View>
@@ -194,7 +252,7 @@ export default function BeanEditPage() {
   }
 
   return (
-    <View className={`page ${themeClass}`}>
+    <View className={`page bean-edit ${themeClass}`}>
       <BackBar fallback="/pages/bean/list/index" />
       <View className="page__header">
         <Text className="eyebrow">{id ? 'EDIT BEAN' : 'NEW BEAN'}</Text>
@@ -306,6 +364,7 @@ export default function BeanEditPage() {
                 placeholder="如 耶加雪菲 · 科契尔 水洗 G1"
                 onInput={e => setName(e.detail.value)}
               />
+              <SelectLink label="豆子预设" options={presets.map(preset => preset.name)} onSelect={index => applyPreset(presets[index])} />
             </View>
             <View className="form__row">
               <Text className="form__label">烘焙商</Text>
@@ -328,8 +387,9 @@ export default function BeanEditPage() {
                 className="form__input"
                 value={country}
                 placeholder="如 埃塞俄比亚"
-                onInput={e => setCountry(e.detail.value)}
+                onInput={e => changeCountry(e.detail.value)}
               />
+              <SelectLink options={countries} onSelect={index => changeCountry(countries[index])} />
             </View>
             <View className="form__row">
               <Text className="form__label">产区</Text>
@@ -337,8 +397,9 @@ export default function BeanEditPage() {
                 className="form__input"
                 value={region}
                 placeholder="如 Sidama"
-                onInput={e => setRegion(e.detail.value)}
+                onInput={e => changeRegion(e.detail.value)}
               />
+              <SelectLink options={regions} onSelect={index => changeRegion(regions[index])} />
             </View>
             <View className="form__row">
               <Text className="form__label">庄园</Text>
@@ -348,18 +409,34 @@ export default function BeanEditPage() {
                 placeholder="如 Kochere"
                 onInput={e => setFarm(e.detail.value)}
               />
+              <SelectLink options={farms} onSelect={index => {
+                const matched = matchingPresets.find(preset => preset.origin.farm === farms[index])
+                if (matched) {
+                  applyOrigin(matched.origin)
+                  setProcess(matched.process)
+                }
+              }} />
             </View>
             <View className="form__row">
               <Text className="form__label">海拔</Text>
               <Input
                 className="form__input"
                 value={altitude}
+                type="number"
                 placeholder="如 1950（米）"
                 onInput={e => setAltitude(e.detail.value)}
               />
+              <Picker
+                mode="multiSelector"
+                range={ALTITUDE_WHEELS}
+                value={(/^\d{1,4}$/.test(altitude) ? altitude.padStart(4, '0') : '1950').split('').map(Number)}
+                onChange={e => setAltitude(String(Number((e.detail.value as number[]).join(''))))}
+              >
+                <Text className="bean-edit__picker signal">滚轮选取</Text>
+              </Picker>
             </View>
             <View className="form__row">
-              <Text className="form__label">品种</Text>
+              <Text className="form__label">豆种</Text>
               <Input
                 className="form__input"
                 value={variety}
@@ -411,12 +488,10 @@ export default function BeanEditPage() {
             {kind !== 'green' && (
               <View className="form__row">
                 <Text className="form__label">烘焙日期</Text>
-                <Input
-                  className="form__input"
-                  value={roastDate}
-                  placeholder="YYYY-MM-DD，可留空"
-                  onInput={e => setRoastDate(e.detail.value)}
-                />
+                <Picker className="bean-edit__date" mode="date" value={roastDate || todayString} onChange={e => setRoastDate(String(e.detail.value))}>
+                  <Text className="bean-edit__picker signal">{roastDate || '选择日期（可留空）'}</Text>
+                </Picker>
+                {roastDate && <Text className="bean-edit__picker dim" onClick={() => setRoastDate('')}>清空</Text>}
               </View>
             )}
             <View className="form__row form__row--block">

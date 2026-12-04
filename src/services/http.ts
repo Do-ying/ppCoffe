@@ -22,7 +22,7 @@ export interface ApiEnvelope<T> {
   error?: ApiError
   meta?: {
     requestId?: string
-    pagination?: { nextCursor?: string; hasMore?: boolean; limit?: number }
+    pagination?: { nextCursor?: string | null; hasMore?: boolean; limit?: number }
   }
 }
 
@@ -106,6 +106,9 @@ export const realTransport: Transport = {
 
     const body = (res.data || {}) as ApiEnvelope<T>
     if (res.statusCode >= 200 && res.statusCode < 300 && body.ok !== false) {
+      if (url === '/brews' && params?.limit && body.meta?.pagination) {
+        return { ...body.data, pagination: body.meta.pagination } as T
+      }
       return body.data as T
     }
     throw new ApiRequestError(

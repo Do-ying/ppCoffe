@@ -16,6 +16,7 @@ export type ThemeMode = 'dark' | 'light' | 'auto'
 export type ResolvedTheme = 'dark' | 'light'
 
 const STORAGE_KEY = 'ppcoffe.theme'
+const DEFAULT_MODE: ResolvedTheme = process.env.TARO_APP_API_MODE === 'local' ? 'light' : 'dark'
 
 /** 与 themes.scss 中的 --bg 保持一致，用于小程序端设置页面背景 */
 export const THEME_BG: Record<ResolvedTheme, string> = {
@@ -100,12 +101,12 @@ interface ThemeState {
 }
 
 export const useTheme = create<ThemeState>((set, get) => ({
-  mode: 'dark',
+  mode: DEFAULT_MODE,
   system: 'dark',
-  resolved: 'dark',
+  resolved: DEFAULT_MODE,
 
   init: () => {
-    let mode: ThemeMode = 'dark'
+    let mode: ThemeMode = DEFAULT_MODE
     try {
       const saved = Taro.getStorageSync(STORAGE_KEY) as ThemeMode
       if (saved === 'dark' || saved === 'light' || saved === 'auto') mode = saved

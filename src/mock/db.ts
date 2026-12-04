@@ -9,10 +9,13 @@ import type {
   RoastBatch,
   RoastCurvePoint
 } from '../domain/types'
-import { BREW_METHODS } from '../domain/methods'
+import { BREW_METHODS, METHOD_MAP } from '../domain/methods'
+import { FLAVOR_CATEGORIES, FLAVOR_DEFECTS } from '../domain/flavor'
+import { diagnose } from '../domain/diagnosis'
 import { generatePlanCurve } from '../domain/curve/generate'
 import { generateRoastCurve } from '../domain/curve/roast'
 import { restStageInfo } from '../domain/rest'
+import { paginateBrews } from '../domain/brewPagination'
 import type { RequestOptions, Transport } from '../services/http'
 
 /**
@@ -287,7 +290,7 @@ const equipmentFixtures: Equipment[] = [
 
 /* ---------------------------------- mock db ---------------------------------- */
 
-interface MockDb {
+export interface CoffeeData {
   beans: Bean[]
   brews: BrewRecord[]
   roasts: RoastBatch[]
@@ -296,7 +299,7 @@ interface MockDb {
   restEvents: RestEvent[]
 }
 
-const db: MockDb = {
+const fixtures: CoffeeData = {
   beans: [...beanFixtures],
   brews: [...brewFixtures],
   // 读取形态的 curve 是**对象** `{ points, events }` —— 与后端 RoastCurve.to_dict() 一致。
@@ -321,7 +324,7 @@ const db: MockDb = {
 
 
 /** 豆子响应补全：库存汇总 + 每克成本 + 养豆阶段（与后端 app/api/beans.py 的 _bean_payload 对齐）。 */
-function beanPayload(bean: Bean): Bean {
+function beanPayload(bean: Bean, db: CoffeeData): Bean {
   const roasts = db.roasts.filter(r => r.beanId === bean.id)
   const used = roasts
     .filter(r => r.completed !== false && (r.greenGrams || 0) > 0)
@@ -353,9 +356,6 @@ function beanPayload(bean: Bean): Bean {
   }
 }
 
-let seq = 100
-const nextId = (prefix: string) => `${prefix}_${String(++seq).padStart(4, '0')}`
-
 function matches(brew: BrewRecord, params: RequestOptions['params']) {
   if (!params) return true
   if (params.method && brew.method !== params.method) return false
@@ -372,8 +372,8 @@ function notFound(what: string): never {
   })
 }
 
-/** Mock 传输层：按路径分发到内存 DB */
-export const mockTransport: Transport = {
+/** 供示例数据和 iOS 本地存储复用的业务操作。 */
+export const createCoffeeTransport = (db: CoffeeData, nextId: (prefix: string) => string): Transport => ({
   async request<T>(options: RequestOptions): Promise<T> {
     const { method = 'GET', url, data, params } = options
     const body = (data ?? {}) as Record<string, any>
@@ -385,7 +385,6 @@ export const mockTransport: Transport = {
 
     if (url === '/flavor-wheel') {
       // 词库由 domain/flavor 提供，mock 端直接返回本地常量
-      const { FLAVOR_CATEGORIES, FLAVOR_DEFECTS } = require('../domain/flavor')
       return { version: 'SCA-2016-WCR', categories: FLAVOR_CATEGORIES, defects: FLAVOR_DEFECTS } as T
     }
 
@@ -430,30 +429,31 @@ export const mockTransport: Transport = {
 
     // 豆子
     if (url === '/beans' && method === 'GET') {
-      return { items: db.beans.map(beanPayload) } as T
+      return { items: db.beans.map(bean => beanPayload(bean, db)) } as T
     }
     if (url === '/beans' && method === 'POST') {
       const bean = {
-        ...body,
+        ...(body as Partial<Bean>),
+        tags: body.tags ?? [],
         id: nextId('bn'),
         createdAt: now(),
         updatedAt: now()
       } as Bean
       db.beans.unshift(bean)
-      return beanPayload(bean) as T
+      return beanPayload(bean, db) as T
     }
     if (/^\/beans\/[^/]+$/.test(url) && method === 'GET') {
       const id = url.split('/')[2]
       const bean = db.beans.find(b => b.id === id)
       if (!bean) notFound('豆子')
-      return beanPayload(bean) as T
+      return beanPayload(bean, db) as T
     }
     if (url.startsWith('/beans/') && method === 'PATCH') {
       const id = url.split('/')[2]
       const idx = db.beans.findIndex(b => b.id === id)
       if (idx < 0) notFound('豆子')
       db.beans[idx] = { ...db.beans[idx], ...body, updatedAt: now() }
-      return beanPayload(db.beans[idx]) as T
+      return beanPayload(db.beans[idx], db) as T
     }
     if (/^\/beans\/[^/]+$/.test(url) && method === 'DELETE') {
       const id = url.split('/')[2]
@@ -475,7 +475,7 @@ export const mockTransport: Transport = {
     // 冲煮
     if (url === '/brews' && method === 'GET') {
       const list = db.brews.filter(b => matches(b, params))
-      return { items: list } as T
+      return paginateBrews(list, params?.limit, params?.cursor) as T
     }
     if (url === '/brews' && method === 'POST') {
       const bean = db.beans.find(item => item.id === body.beanId)
@@ -520,8 +520,6 @@ export const mockTransport: Transport = {
       const id = url.split('/')[2]
       const brew = db.brews.find(b => b.id === id)
       if (!brew) notFound('冲煮记录')
-      const { diagnose } = require('../domain/diagnosis')
-      const { METHOD_MAP } = require('../domain/methods')
       return diagnose(METHOD_MAP[brew.method], brew.flavor) as T
     }
     if (url.startsWith('/brews/') && method === 'GET') {
@@ -558,7 +556,7 @@ export const mockTransport: Transport = {
         roast.beanId === bean.id && roast.id === `rb_${submissionId}`
       )
       if (existing) return existing as T
-      const remaining = beanPayload(bean).remainingGrams
+      const remaining = beanPayload(bean, db).remainingGrams
       if (remaining != null && body.greenGrams > remaining) throw new Error('生豆用量超出购入克数')
       // 请求体的 curve 是点数组，落库后读取形态是对象 —— 模拟后端的转换
       const payload = body as Partial<RoastBatch> & { curve?: RoastCurvePoint[] }
@@ -606,7 +604,7 @@ export const mockTransport: Transport = {
       const roast = { ...db.roasts[index], ...body }
       const parent = db.beans.find(bean => bean.id === roast.beanId)
       if (parent?.kind === 'green' && body.greenGrams != null) {
-        const available = (beanPayload(parent).remainingGrams ?? 0) + db.roasts[index].greenGrams
+        const available = (beanPayload(parent, db).remainingGrams ?? 0) + db.roasts[index].greenGrams
         if (roast.greenGrams > available) throw new Error('生豆用量超出购入克数')
       }
       roast.weightLossPercent = (roast.greenGrams - roast.outGrams) / roast.greenGrams * 100
@@ -711,4 +709,9 @@ export const mockTransport: Transport = {
       message: `Mock 未实现该端点：${method} ${url}`
     })
   }
-}
+})
+
+let seq = 100
+export const mockTransport = createCoffeeTransport(fixtures, prefix =>
+  `${prefix}_${String(++seq).padStart(4, '0')}`
+)

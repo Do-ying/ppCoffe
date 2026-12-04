@@ -14,3 +14,12 @@
 .actions {
   margin-top: var(--sp-5);
 }
+
+.equipment-thumbnail {
+  width: 84rpx;
+  height: 84rpx;
+  flex-shrink: 0;
+  margin-right: var(--sp-2);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}

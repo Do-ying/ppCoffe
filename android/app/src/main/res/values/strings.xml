@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ppCoffe</string>
+    <string name="title_activity_main">ppCoffe</string>
+    <string name="package_name">com.ppcoffe.mobile</string>
+    <string name="custom_url_scheme">com.ppcoffe.mobile</string>
+</resources>

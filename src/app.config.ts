@@ -38,10 +38,10 @@ export default defineAppConfig({
         selectedIconPath: 'assets/tabbar/home-active.png'
       },
       {
-        pagePath: 'pages/brew/list/index',
-        text: '记录',
-        iconPath: 'assets/tabbar/log-normal.png',
-        selectedIconPath: 'assets/tabbar/log-active.png'
+        pagePath: 'pages/equipment/list/index',
+        text: '器具',
+        iconPath: 'assets/tabbar/equipment-normal.png',
+        selectedIconPath: 'assets/tabbar/equipment-active.png'
       },
       {
         pagePath: 'pages/bean/list/index',

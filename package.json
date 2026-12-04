@@ -15,6 +15,7 @@
     "build:weapp": "taro build --type weapp",
     "dev:weapp": "npm run build:weapp -- --watch",
     "build:h5": "TARO_APP_OUTPUT_ROOT=dist-h5 taro build --type h5",
+    "build:ios:web": "TARO_APP_API_MODE=local TARO_APP_OUTPUT_ROOT=dist-h5-ios taro build --type h5",
     "dev:h5": "TARO_APP_OUTPUT_ROOT=dist-h5 taro build --type h5 --watch",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "selftest": "esbuild scripts/selftest.ts --bundle --platform=node --format=esm --outfile=.selftest.mjs && node .selftest.mjs",
@@ -28,6 +29,9 @@
   "author": "",
   "dependencies": {
     "@babel/runtime": "^7.24.4",
+    "@capacitor/android": "8.6.3",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/ios": "8.6.3",
     "@tanstack/react-query": "^5.108.3",
     "@tarojs/components": "4.3.3",
     "@tarojs/helper": "4.3.3",
@@ -38,6 +42,7 @@
     "@tarojs/runtime": "4.3.3",
     "@tarojs/shared": "4.3.3",
     "@tarojs/taro": "4.3.3",
+    "@tencent-ai/workbuddy-cloud-sdk": "^0.1.4-dev.71e5d1e.202611161655",
     "react": "^18.0.0",
     "react-dom": "^18.0.0",
     "zustand": "^5.1.0"
@@ -46,6 +51,7 @@
     "@babel/core": "^7.24.4",
     "@babel/plugin-transform-class-properties": "7.25.9",
     "@babel/preset-react": "^7.24.1",
+    "@capacitor/cli": "8.6.3",
     "@commitlint/cli": "^19.8.1",
     "@commitlint/config-conventional": "^19.8.1",
     "@tarojs/cli": "4.3.3",

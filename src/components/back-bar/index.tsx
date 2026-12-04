@@ -1,5 +1,6 @@
 import { View, Text } from '@tarojs/components'
 import Taro from '@tarojs/taro'
+import { TAB_PAGES } from '../../platform/navigation'
 
 import './index.scss'
 
@@ -14,9 +15,6 @@ import './index.scss'
  * 只在 H5 渲染：小程序端的原生导航栏本身带返回箭头，
  * 再画一个就会出现两个返回键。
  */
-
-/** tabBar 页面只能 switchTab 打开，navigateTo / redirectTo 都会失败 */
-const TAB_PAGES = ['/pages/home/index', '/pages/brew/list/index', '/pages/bean/list/index']
 
 interface Props {
   /** 按钮文案，默认「返回」 */

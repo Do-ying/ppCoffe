@@ -5,9 +5,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../services'
 import { ROAST_LEVEL_LABELS } from '../../../domain/types'
 import { BREW_METHODS } from '../../../domain/methods'
+import { peakDates, restStageInfo } from '../../../domain/rest'
 import { useResolvedTheme } from '../../../store/useTheme'
+import { usePeakWindows } from '../../../store/usePeakWindows'
 import Icon from '../../../components/icon'
 import BackBar from '../../../components/back-bar'
+import PeakWindowEditor from '../../../components/peak-window'
 
 import './index.scss'
 
@@ -38,7 +41,9 @@ export default function BeanDetailPage() {
   const router = Taro.useRouter()
   const queryClient = useQueryClient()
   const [failedCoverUrl, setFailedCoverUrl] = useState<string>()
+  const [editingPeak, setEditingPeak] = useState(false)
   const beanId = router.params.id as string
+  const peakWindow = usePeakWindows(state => state.beanWindows[beanId] ?? state.defaultWindow)
 
   const { data: bean } = useQuery({
     queryKey: ['bean', beanId], queryFn: () => api.getBean(beanId), enabled: !!beanId
@@ -101,9 +106,9 @@ export default function BeanDetailPage() {
     )
   }
 
-  // 养豆阶段由后端统一计算（与首页摘要同一套口径），前端不再各算一套
-  const stage = bean.restStage?.stage ?? 'unknown'
-  const days = bean.restStage?.days ?? 0
+  const roastDay = bean.kind === 'green' ? bean.restStage?.roastDate : bean.roastDate
+  const { stage, days, roastDate } = restStageInfo(roastDay, undefined, peakWindow)
+  const windowDates = peakDates(roastDay, peakWindow)
 
   return (
     <View className={`page ${themeClass}`}>
@@ -155,7 +160,7 @@ export default function BeanDetailPage() {
           <View className="data-row">
             <Text className="data-row__label">{bean.kind === 'green' ? '最近烘焙' : '烘焙日期'}</Text>
             <Text className="data-row__value">
-              {bean.restStage?.roastDate ? `${bean.restStage.roastDate}（${days} 天）`
+              {roastDate ? `${roastDate}（${days} 天）`
                 : bean.kind === 'green' ? '尚无已完成炉次' : '未知'}
             </Text>
           </View>
@@ -175,6 +180,16 @@ export default function BeanDetailPage() {
               {STAGE_LABEL[stage]}
             </Text>
           </View>
+          <View className="data-row">
+            <Text className="data-row__label">最佳赏味期</Text>
+            <Text className="data-row__value">
+              {windowDates ? `${windowDates.start} 至 ${windowDates.end}` : `烘焙后第 ${peakWindow.startDay}–${peakWindow.endDay} 天`}
+            </Text>
+          </View>
+          <View className="btn btn--ghost bean-detail__peak-button" onClick={() => setEditingPeak(!editingPeak)}>
+            {editingPeak ? '收起赏味期设置' : '调整赏味期'}
+          </View>
+          {editingPeak && <PeakWindowEditor beanId={beanId} onSaved={() => setEditingPeak(false)} />}
           {bean.kind === 'green' ? (
             <>
               <View className="data-row">

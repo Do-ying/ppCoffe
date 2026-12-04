@@ -1,70 +1,166 @@
 @import '../../../styles/parts.scss';
 
-.list-sub {
+.curve-page.theme-light {
+  --bg: #f5f8f6;
+  --line: #d6e2d9;
+  --surface-2: #e6eee8;
+  --signal: #126756;
+}
+
+.curve-page .list-sub {
   display: block;
   margin-top: 8rpx;
   font-size: var(--fs-sm);
 }
 
-.chart-box {
+.curve-page .chart-box,
+.curve-metrics {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  border-radius: 26rpx;
   padding: var(--sp-2);
+}
+
+.curve-page .chart-box {
   overflow: hidden;
 }
 
-.stage-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin-top: var(--sp-2);
-}
-
-.stage-legend__item {
+.curve-chart-heading,
+.curve-actions,
+.curve-metrics,
+.curve-page .stage-legend,
+.curve-page .stage-legend__item,
+.curve-line-key {
   display: flex;
   align-items: center;
 }
 
-.stage-legend__dot {
+.curve-chart-heading,
+.curve-actions {
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.curve-chart-heading {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.curve-english,
+.curve-metrics__value {
+  font-family: 'Times New Roman', serif;
+}
+
+.curve-english {
+  margin-left: 6rpx;
+  font-weight: normal;
+  color: var(--text-dim);
+}
+
+.curve-caption,
+.curve-page .stage-legend {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.curve-page .stage-legend {
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0;
+}
+
+.curve-line-key {
+  gap: 6rpx;
+}
+
+.curve-line-key__sample {
+  width: 28rpx;
+  border-top: 2px solid;
+}
+
+.curve-line-key__sample.dashed {
+  border-top-style: dashed;
+}
+
+.curve-page .stage-legend__dot {
   width: 12rpx;
   height: 12rpx;
   border-radius: 2rpx;
   margin-right: 6rpx;
 }
 
-.actions {
-  margin-top: var(--sp-5);
+.curve-metrics {
+  margin-top: var(--sp-2);
 }
 
-/* ---------- 分段切换 ---------- */
-.segmented {
+.curve-metrics__item {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-xs);
+}
+
+.curve-metrics__item + .curve-metrics__item {
+  border-left: 1px solid var(--line);
+}
+
+.curve-metrics__value {
+  display: block;
+  color: var(--text);
+  font-weight: 700;
+  font-size: var(--fs-lg);
+}
+
+.curve-actions {
+  margin-top: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.curve-actions .btn {
+  height: 76rpx;
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+}
+
+.curve-page.theme-light .curve-actions .btn--primary {
+  color: #fff;
+}
+
+.curve-filter-label {
+  display: block;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.curve-page .segmented {
   display: flex;
-  gap: 2rpx;
+  gap: 4rpx;
   background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  padding: 2rpx;
-  margin-bottom: var(--sp-3);
+  border-radius: var(--r-lg);
+  padding: 6rpx;
+  margin-bottom: var(--sp-2);
 }
 
-.segmented__item {
+.curve-page .segmented__item {
   flex: 1;
   padding: var(--sp-2) var(--sp-1);
-  border-radius: 3rpx;
+  border-radius: 16rpx;
   text-align: center;
 }
 
-.segmented__item--active {
-  background: var(--surface-3);
+.curve-page .segmented__item--active {
+  background: var(--surface);
 }
 
-.segmented__label {
+.curve-page .segmented__label {
   display: block;
   font-size: var(--fs-sm);
-  color: var(--text);
+  color: var(--text-dim);
 }
 
-.segmented__item--active .segmented__label {
+.curve-page .segmented__item--active .segmented__label {
   color: var(--signal);
+  font-weight: 600;
 }

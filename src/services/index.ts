@@ -12,26 +12,53 @@ import type {
 } from '../domain/types'
 import type { FlavorCategory } from '../domain/flavor'
 import type { Diagnosis } from '../domain/diagnosis'
-import { createClient, realTransport, type HttpClient } from './http'
+import type { BrewPage } from '../domain/brewPagination'
+import { createClient, realTransport, type HttpClient, type RequestOptions, type Transport } from './http'
 import { mockTransport } from '../mock/db'
 
 /**
  * 服务层：一个端点一个函数，页面只依赖这里的语义化 API。
- * mock / real 传输层在此切换，业务代码无感知。
+ * mock / real / cloud 三种传输层在此切换，业务代码无感知。
+ *
+ *   mock  —— 浏览器内存数据，无后端也能演示
+ *   real  —— 自建 Flask 后端（HTTP）
+ *   cloud —— WorkBuddy 云服务（云数据库），数据真正持久化
  */
 
-const API_MODE = (process.env.TARO_APP_API_MODE || 'mock') as 'mock' | 'real'
+const API_MODE = (process.env.TARO_APP_API_MODE || 'mock') as 'mock' | 'real' | 'cloud' | 'local'
 
 export const isMockMode = API_MODE === 'mock'
+export const isCloudMode = API_MODE === 'cloud'
+export const isLocalMode = API_MODE === 'local'
 
-export const client: HttpClient = createClient(isMockMode ? mockTransport : realTransport)
+/**
+ * 云服务传输层按需加载。
+ *
+ * SDK 依赖浏览器环境，用动态 import 把它拆成独立 chunk：
+ * 小程序端走 mock / real 时不会执行到它，避免把云 SDK 拉进小程序运行时。
+ */
+const lazyCloudTransport: Transport = {
+  request: async <T>(options: RequestOptions): Promise<T> => {
+    const { cloudRequest } = await import('./cloud/transport')
+    return cloudRequest<T>(options)
+  }
+}
+
+const lazyLocalTransport: Transport = {
+  request: async <T>(options: RequestOptions): Promise<T> => {
+    const { localTransport } = await import('./local')
+    return localTransport.request<T>(options)
+  }
+}
+
+export const client: HttpClient = createClient(
+  isLocalMode ? lazyLocalTransport : isCloudMode ? lazyCloudTransport : isMockMode ? mockTransport : realTransport
+)
 
 export interface BeanList {
   items: Bean[]
 }
-export interface BrewList {
-  items: BrewRecord[]
-}
+export type BrewList = BrewPage
 export interface RoastList {
   items: RoastBatch[]
 }
@@ -94,6 +121,7 @@ export const api = {
 
   /* 豆子 */
   listBeans: () => client.get<BeanList>('/beans'),
+  listNewestBeans: () => client.get<BeanList>('/beans', { sort: '-createdAt' }),
   getBean: (id: string) => client.get<Bean>(`/beans/${id}`),
   createBean: (data: Partial<Bean>) => client.post<Bean>('/beans', data),
   updateBean: (id: string, data: Partial<Bean>) => client.patch<Bean>(`/beans/${id}`, data),
@@ -127,7 +155,7 @@ export const api = {
     client.del<{ ok: boolean }>(`/beans/${beanId}/rest-events/${eventId}`),
 
   /* 冲煮 */
-  listBrews: (params?: { method?: string; beanId?: string; from?: string; to?: string }) =>
+  listBrews: (params?: { method?: string; beanId?: string; from?: string; to?: string; limit?: number; cursor?: string }) =>
     client.get<BrewList>('/brews', params),
   getBrew: (id: string) => client.get<BrewRecord>(`/brews/${id}`),
   createBrew: (data: Partial<BrewRecord>) => client.post<BrewRecord>('/brews', data),

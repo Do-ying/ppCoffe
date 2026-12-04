@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { View, Text, Slider, Textarea, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { METHOD_MAP } from '../../../domain/methods'
@@ -18,8 +18,7 @@ import { diagnose, describeDeviation } from '../../../domain/diagnosis'
 import { useBrewDraft } from '../../../store/useBrewDraft'
 import FlavorRadar from '../../../components/chart/FlavorRadar'
 import Markdown from '../../../components/markdown'
-import { pickImages } from '../../../platform/image'
-import { uploadBrewImage } from '../../../services/uploads'
+import { MAX_BREW_PHOTOS, selectBrewPhotos } from '../../../services/uploads'
 
 import './index.scss'
 import { useResolvedTheme } from '../../../store/useTheme'
@@ -43,22 +42,19 @@ export default function FlavorPage() {
   const addImage = useBrewDraft(s => s.addImage)
   const removeImage = useBrewDraft(s => s.removeImage)
   const setDepth = useBrewDraft(s => s.setDepth)
+  const [addingImages, setAddingImages] = useState(false)
 
   /** 选图 → 上传（存储由后端提供）→ 关联到本次记录 */
   const addImages = async () => {
+    if (addingImages) return
+    setAddingImages(true)
     try {
-      const picked = await pickImages(6)
-      if (!picked.length) return
-      Taro.showLoading({ title: '上传中' })
-      for (const p of picked) {
-        const img = await uploadBrewImage(p.path, p.size)
-        addImage(img)
-      }
-      Taro.hideLoading()
-      Taro.showToast({ title: `已添加 ${picked.length} 张`, icon: 'none' })
-    } catch (e) {
-      Taro.hideLoading()
-      Taro.showToast({ title: '上传失败', icon: 'none' })
+      const uploaded = await selectBrewPhotos(draft.images.length)
+      uploaded.forEach(addImage)
+    } catch (error) {
+      void Taro.showToast({ title: error instanceof Error ? error.message : '照片保存失败', icon: 'none' })
+    } finally {
+      setAddingImages(false)
     }
   }
 
@@ -294,9 +290,9 @@ export default function FlavorPage() {
         {/* 图片备注 */}
         <View className="block">
           <View className="block__head">
-            <Text className="section-title">图片备注</Text>
-            <Text className="mute" onClick={addImages}>
-              + 添加图片
+            <Text className="section-title">冲煮照片</Text>
+            <Text className="signal" onClick={addingImages || draft.images.length >= MAX_BREW_PHOTOS ? undefined : addImages}>
+              {addingImages ? '处理中…' : `添加照片 ${draft.images.length}/${MAX_BREW_PHOTOS}`}
             </Text>
           </View>
           {draft.images.length ? (
@@ -315,7 +311,7 @@ export default function FlavorPage() {
             </View>
           ) : (
             <View className="empty empty--inline">
-              还没有图片。粉层状态、干豆、杯中表现都可以拍下来作为备注
+              添加照片记录粉层或杯中表现
             </View>
           )}
         </View>
