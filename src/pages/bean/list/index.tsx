@@ -38,7 +38,7 @@ const VIEW_OPTIONS = [
   { value: 'expanded', label: '展开' }
 ] as const
 type BeanView = typeof VIEW_OPTIONS[number]['value']
-const CARD_TONES = ['leaf', 'blue', 'gold', 'plum', 'rose', 'copper']
+const CARD_TONES = ['stone', 'blue', 'sand', 'plum', 'rose', 'taupe']
 
 export default function BeanListPage() {
   const { themeClass } = useResolvedTheme()
@@ -147,7 +147,7 @@ export default function BeanListPage() {
                         {bean.kind ? KIND_LABEL[bean.kind] : '待确认类型'}
                       </Text>
                       {bean.kind === 'purchased_roasted' && bean.roastLevel && (
-                        <Text className="dim">
+                        <Text className="bean-card__roast">
                           {ROAST_LEVEL_LABELS[bean.roastLevel]}
                         </Text>
                       )}
@@ -202,7 +202,9 @@ export default function BeanListPage() {
                     <Text>
                       {bean.remainingGrams == null ? '库存待核对' : `剩余 ${bean.remainingGrams} g`}
                     </Text>
-                    <Text>{bean.costPerGram == null ? '未填写采购价' : `¥${bean.costPerGram.toFixed(4)}／克`}</Text>
+                    <Text className={bean.costPerGram == null ? 'dim' : 'bean-card__price'}>
+                      {bean.costPerGram == null ? '未填写采购价' : `¥${bean.costPerGram.toFixed(4)}／克`}
+                    </Text>
                   </View>
                 </View>
               ))}

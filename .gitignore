@@ -37,6 +37,7 @@ dist-h5/
 dist-h5-test/
 dist-h5-mock/
 dist-h5-ios/
+dist-h5-browser/
 
 # 探测用临时文件
 _mcp_*.py

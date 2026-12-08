@@ -19,6 +19,7 @@ import { useBrewDraft } from '../../../store/useBrewDraft'
 import FlavorRadar from '../../../components/chart/FlavorRadar'
 import Markdown from '../../../components/markdown'
 import { MAX_BREW_PHOTOS, selectBrewPhotos } from '../../../services/uploads'
+import { chartPalette } from '../../../styles/colors'
 
 import './index.scss'
 import { useResolvedTheme } from '../../../store/useTheme'
@@ -31,7 +32,8 @@ const DEPTHS: { id: 'quick' | 'standard' | 'cupping'; label: string; hint: strin
 ]
 
 export default function FlavorPage() {
-  const { themeClass } = useResolvedTheme()
+  const { theme, themeClass } = useResolvedTheme()
+  const palette = chartPalette(theme)
   const draft = useBrewDraft(s => s.draft)
   const setAxis = useBrewDraft(s => s.setAxis)
   const toggleDescriptor = useBrewDraft(s => s.toggleDescriptor)
@@ -176,9 +178,9 @@ export default function FlavorPage() {
                   max={10}
                   step={1}
                   value={value}
-                  activeColor="#7FD1C1"
-                  backgroundColor="#242927"
-                  blockColor="#E8EDE8"
+                  activeColor={palette.signal}
+                  backgroundColor={palette.lineStrong}
+                  blockColor={palette.signal}
                   blockSize={16}
                   onChanging={e => setAxis(k as keyof FlavorAxes, e.detail.value)}
                   onChange={e => setAxis(k as keyof FlavorAxes, e.detail.value)}

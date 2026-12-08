@@ -13,8 +13,11 @@ import { BREW_METHODS, METHOD_MAP } from '../domain/methods'
 import { FLAVOR_CATEGORIES, FLAVOR_DEFECTS } from '../domain/flavor'
 import { diagnose } from '../domain/diagnosis'
 import { generatePlanCurve } from '../domain/curve/generate'
+import { recipeRequest } from '../services/recipeData'
+import type { Recipe } from '../domain/types'
 import { generateRoastCurve } from '../domain/curve/roast'
 import { restStageInfo } from '../domain/rest'
+import { purchasedGramsUsed, purchasedStock } from '../domain/stock'
 import { paginateBrews } from '../domain/brewPagination'
 import type { RequestOptions, Transport } from '../services/http'
 
@@ -297,6 +300,7 @@ export interface CoffeeData {
   equipment: Equipment[]
   uploads: BrewImage[]
   restEvents: RestEvent[]
+  recipes?: Recipe[]
 }
 
 const fixtures: CoffeeData = {
@@ -349,7 +353,8 @@ function beanPayload(bean: Bean, db: CoffeeData): Bean {
       ? db.uploads.find(upload => upload.objectKey === bean.sourceFileKey)?.url ?? bean.imageUrl
       : bean.imageUrl,
     usedGreenGrams: isGreen ? (pending ? undefined : used) : undefined,
-    remainingGrams: isGreen ? (pending ? undefined : Math.max(purchased - used, 0)) : bean.remainingGrams,
+    remainingGrams: isGreen ? (pending ? undefined : Math.max(purchased - used, 0))
+      : bean.kind === 'purchased_roasted' ? purchasedStock(bean, db.brews) : bean.remainingGrams,
     stockPending: isGreen ? pending : false,
     costPerGram,
     restStage: restStageInfo(roastDate)
@@ -372,11 +377,15 @@ function notFound(what: string): never {
   })
 }
 
-/** 供示例数据和 iOS 本地存储复用的业务操作。 */
-export const createCoffeeTransport = (db: CoffeeData, nextId: (prefix: string) => string): Transport => ({
-  async request<T>(options: RequestOptions): Promise<T> {
+/** 供各端本地存储复用的业务操作。 */
+export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => string) => ({
+  request<T>(options: RequestOptions): T {
     const { method = 'GET', url, data, params } = options
     const body = (data ?? {}) as Record<string, any>
+
+    if (url === '/recipes' || url.startsWith('/recipes/')) {
+      return recipeRequest<T>(options, db.recipes ??= [], () => nextId('rc'))
+    }
 
     // 元数据
     if (url === '/methods') {
@@ -453,6 +462,9 @@ export const createCoffeeTransport = (db: CoffeeData, nextId: (prefix: string) =
       const idx = db.beans.findIndex(b => b.id === id)
       if (idx < 0) notFound('豆子')
       db.beans[idx] = { ...db.beans[idx], ...body, updatedAt: now() }
+      if (db.beans[idx].kind === 'purchased_roasted' && body.remainingGrams != null) {
+        db.beans[idx].stockBaseGrams = body.remainingGrams + purchasedGramsUsed(id, db.brews)
+      }
       return beanPayload(db.beans[idx], db) as T
     }
     if (/^\/beans\/[^/]+$/.test(url) && method === 'DELETE') {
@@ -488,6 +500,7 @@ export const createCoffeeTransport = (db: CoffeeData, nextId: (prefix: string) =
       if (!methodMeta) notFound('冲煮方式')
       const brew = {
         ...body,
+        stockTracked: true,
         id: nextId('br'),
         brewDate: body.brewDate ?? now(),
         curve: body.curve ?? generatePlanCurve(
@@ -532,7 +545,9 @@ export const createCoffeeTransport = (db: CoffeeData, nextId: (prefix: string) =
       const id = url.split('/')[2]
       const idx = db.brews.findIndex(b => b.id === id)
       if (idx < 0) notFound('冲煮记录')
-      db.brews[idx] = { ...db.brews[idx], ...body, updatedAt: now() }
+      const brew = db.brews[idx]
+      db.brews[idx] = { ...brew, ...body, params: { ...brew.params, ...body.params },
+        stockTracked: brew.stockTracked, updatedAt: now() }
       return db.brews[idx] as T
     }
     if (url.startsWith('/brews/') && method === 'DELETE') {
@@ -708,6 +723,12 @@ export const createCoffeeTransport = (db: CoffeeData, nextId: (prefix: string) =
       code: 'NOT_IMPLEMENTED',
       message: `Mock 未实现该端点：${method} ${url}`
     })
+  }
+})
+
+export const createCoffeeTransport = (db: CoffeeData, nextId: (prefix: string) => string): Transport => ({
+  async request<T>(options: RequestOptions): Promise<T> {
+    return createCoffeeHandler(db, nextId).request<T>(options)
   }
 })
 

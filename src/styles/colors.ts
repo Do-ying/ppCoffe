@@ -1,4 +1,5 @@
 import type { ResolvedTheme } from '../store/useTheme'
+import type { CurveStage } from '../domain/types'
 
 /**
  * Canvas 绘图配色
@@ -17,46 +18,46 @@ export interface ChartPalette {
   amber: string
   danger: string
   ok: string
-  stage: Record<string, string>
+  stage: Record<CurveStage, string>
   axis: string[]
 }
 
 const DARK: ChartPalette = {
-  line: '#2a302d',
-  lineStrong: '#3a423e',
-  text: '#e8ede8',
-  textDim: '#9ba59e',
-  textMute: '#69726c',
-  signal: '#7fd1c1',
-  amber: '#e9b44c',
-  danger: '#e0604e',
-  ok: '#8fcb6b',
+  line: '#383a40',
+  lineStrong: '#53555e',
+  text: '#f1f1f3',
+  textDim: '#bec1c9',
+  textMute: '#9a9da8',
+  signal: '#efeff1',
+  amber: '#dbc095',
+  danger: '#f0938a',
+  ok: '#a5b8d1',
   stage: {
-    preinfusion: '#6c9bd1',
-    bloom: '#7fd1c1',
-    extraction: '#5fa8a0',
-    drawdown: '#e9b44c'
+    preinfusion: '#a5b8d1',
+    bloom: '#c6b3d2',
+    extraction: '#b3b5c1',
+    drawdown: '#d6ba97'
   },
-  axis: ['#7fd1c1', '#e9b44c', '#6c9bd1', '#c98fd1', '#8fcb6b', '#d1a37f']
+  axis: ['#c9ccd3', '#d6ba97', '#a5b8d1', '#c6b3d2', '#d0a4a3', '#a7adb9']
 }
 
 const LIGHT: ChartPalette = {
-  line: '#dde2de',
-  lineStrong: '#c3cac5',
-  text: '#171a18',
-  textDim: '#55605a',
-  textMute: '#838d87',
-  signal: '#0e8a78',
-  amber: '#a8710a',
+  line: '#dbdee2',
+  lineStrong: '#c4c8cf',
+  text: '#232427',
+  textDim: '#555861',
+  textMute: '#666974',
+  signal: '#26272a',
+  amber: '#735324',
   danger: '#c0392b',
-  ok: '#3f7f31',
+  ok: '#486783',
   stage: {
-    preinfusion: '#3b6fa8',
-    bloom: '#0e8a78',
-    extraction: '#2a7f73',
-    drawdown: '#a8710a'
+    preinfusion: '#425c76',
+    bloom: '#6f5d78',
+    extraction: '#555861',
+    drawdown: '#846138'
   },
-  axis: ['#0e8a78', '#a8710a', '#3b6fa8', '#8b4fa0', '#3f7f31', '#a8703f']
+  axis: ['#50535a', '#846138', '#425c76', '#6f5d78', '#955e5d', '#6b7080']
 }
 
 export function chartPalette(theme: ResolvedTheme): ChartPalette {

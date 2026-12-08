@@ -1,20 +1,22 @@
 import { useMemo } from 'react'
-import { View, Text, Slider, Input } from '@tarojs/components'
+import { View, Text, Slider, Input, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery } from '@tanstack/react-query'
+import { clockText } from '../../../domain/brewGuide'
 import { METHOD_MAP, calcRatio, validateParams } from '../../../domain/methods'
 import { useBrewDraft } from '../../../store/useBrewDraft'
 import { api } from '../../../services'
+import { chartPalette } from '../../../styles/colors'
 
 import './index.scss'
 import { useResolvedTheme } from '../../../store/useTheme'
 import BackBar from '../../../components/back-bar'
 
 export default function ParamsPage() {
-  const { themeClass } = useResolvedTheme()
+  const { theme, themeClass } = useResolvedTheme()
+  const palette = chartPalette(theme)
   const draft = useBrewDraft(s => s.draft)
   const setParam = useBrewDraft(s => s.setParam)
-  const toggleEquipment = useBrewDraft(s => s.toggleEquipment)
   const method = METHOD_MAP[draft.methodId]
 
   const { data: equipmentList } = useQuery({
@@ -23,17 +25,17 @@ export default function ParamsPage() {
   })
 
   const equipment = equipmentList?.items ?? []
-  const grinders = equipment.filter(e => e.type === 'grinder')
-  const brewers = equipment.filter(
-    e => e.type === 'dripper' || e.type === 'brewer' || e.type === 'espresso' || e.type === 'scale'
-  )
-  const selectedGrinder = grinders.find(g => draft.equipmentIds.includes(g.id))
+  const selectedEquipment = equipment.filter(item => draft.equipmentIds.includes(item.id))
+  const selectedGrinder = selectedEquipment.find(item => item.type === 'grinder')
 
   const ratio = calcRatio(draft.params)
   const issues = useMemo(
     () => validateParams(draft.methodId, draft.params as never),
     [draft.methodId, draft.params]
   )
+  const blocking = issues.find(issue => issue.severity === 'error')
+  const ready = !blocking && [draft.params.doseGrams, draft.params.waterGrams, draft.params.brewSeconds]
+    .every(value => Number.isFinite(value) && value > 0) && Number.isFinite(draft.params.temperature)
 
   if (!method) {
     return (
@@ -51,9 +53,9 @@ export default function ParamsPage() {
     <View className={`page ${themeClass}`}>
       <BackBar fallback="/pages/brew/list/index" />
       <View className="page__header">
-        <Text className="eyebrow">{method.category.toUpperCase()}</Text>
-        <Text className="page__title">{method.name}</Text>
-        <Text className="dim method-sub">{method.summary}</Text>
+        <Text className="eyebrow">{method.name}</Text>
+        <Text className="page__title">{draft.recipe?.name ?? '准备冲煮'}</Text>
+        <Text className="dim method-sub">{draft.recipe?.notes ?? method.summary}</Text>
       </View>
 
       <View className="page__body">
@@ -83,8 +85,24 @@ export default function ParamsPage() {
         {/* 参数表单 */}
         <View className="block">
           <Text className="section-title">冲煮参数</Text>
+          {draft.recipe ? (
+            <View className="panel panel--flush brew-plan-fields">
+              {([
+                ['doseGrams', '粉量', 'g'],
+                ['waterGrams', '总水量', 'g'],
+                ['temperature', '水温', '℃']
+              ] as const).map(([key, label, unit]) => (
+                <View className="list-row" key={key}>
+                  <Text>{label}</Text>
+                  <Input className="brew-plan-field" aria-label={label} type="digit" value={String(draft.params[key] || '')}
+                    onInput={event => setParam(key, Number(event.detail.value))} />
+                  <Text className="dim">{unit}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
           {Object.values(method.params)
-            .filter(p => p.key !== 'ratio')
+            .filter(spec => spec.key !== 'ratio' && (!draft.recipe || spec.key === 'yieldGrams' || spec.key === 'pressureBar'))
             .map(spec => {
               const value = (draft.params as never as Record<string, number | string | undefined>)[
                 spec.key
@@ -111,9 +129,9 @@ export default function ParamsPage() {
                         max={spec.range[1]}
                         step={spec.key === 'temperature' ? 1 : 1}
                         value={num}
-                        activeColor="#7FD1C1"
-                        backgroundColor="#242927"
-                        blockColor="#E8EDE8"
+                        activeColor={palette.signal}
+                        backgroundColor={palette.lineStrong}
+                        blockColor={palette.signal}
                         blockSize={16}
                         onChanging={e => setParam(spec.key as never, e.detail.value)}
                         onChange={e => setParam(spec.key as never, e.detail.value)}
@@ -134,53 +152,10 @@ export default function ParamsPage() {
             })}
         </View>
 
-        {/* 器具 */}
-        <View className="block">
-          <View className="block__head">
-            <Text className="section-title">器具</Text>
-            <Text className="signal" onClick={() => Taro.navigateTo({ url: '/pages/equipment/edit/index?from=brew' })}>
-              新增器具
-            </Text>
-          </View>
-
-          {grinders.length > 0 && (
-            <>
-              <Text className="group-label">磨豆机</Text>
-              <View className="chips">
-                {grinders.map(g => (
-                  <View
-                    key={g.id}
-                    className={draft.equipmentIds.includes(g.id) ? 'tag tag--active' : 'tag'}
-                    onClick={() => toggleEquipment(g.id)}
-                  >
-                    {g.name}
-                  </View>
-                ))}
-              </View>
-            </>
-          )}
-
-          {brewers.length > 0 && (
-            <>
-              <Text className="group-label">冲煮器具</Text>
-              <View className="chips">
-                {brewers.map(g => (
-                  <View
-                    key={g.id}
-                    className={draft.equipmentIds.includes(g.id) ? 'tag tag--active' : 'tag'}
-                    onClick={() => toggleEquipment(g.id)}
-                  >
-                    {g.name}
-                  </View>
-                ))}
-              </View>
-            </>
-          )}
-
-          {!equipment.length && (
-            <View className="empty empty--inline">还没有添加器具</View>
-          )}
-        </View>
+        {selectedEquipment.length > 0 && <View className="block">
+          <Text className="section-title">本次器具</Text>
+          <Text className="param__hint mute">{selectedEquipment.map(item => item.name).join(' · ')}</Text>
+        </View>}
 
         {/* 研磨度 */}
         <View className="block">
@@ -203,13 +178,25 @@ export default function ParamsPage() {
           )}
         </View>
 
-        <View className="actions">
-          <View
-            className="btn btn--primary"
-            onClick={() => Taro.navigateTo({ url: '/pages/brew/flavor/index' })}
-          >
-            下一步 · 记录风味
+        {draft.recipe && (
+          <View className="block">
+            <View className="block__head">
+              <Text className="section-title">步骤预览</Text>
+              <Text className="signal">{clockText(draft.params.brewSeconds)} 完成</Text>
+            </View>
+            <View className="panel panel--flush">
+              {draft.steps.map((step, i) => <View className="list-row list-row--bordered" key={i}>
+                <Text className="recipe-step-time">{clockText(draft.steps[i - 1]?.atSecond ?? 0)}</Text>
+                <View className="list-row__main"><Text>{step.label}</Text></View>
+                <Text>{step.toGrams} g</Text>
+              </View>)}
+            </View>
           </View>
+        )}
+        <View className="actions">
+          {!ready && <Text className="warn">{blocking ? `${blocking.label}超出允许范围` : '请检查冲煮参数'}</Text>}
+          <Button className="btn btn--primary" disabled={!ready}
+            onClick={() => Taro.navigateTo({ url: '/pages/brew/timer/index' })}>开始冲煮</Button>
         </View>
       </View>
     </View>

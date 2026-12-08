@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { View, Text, Image, Textarea, Picker } from '@tarojs/components'
+import { useMemo, useRef, useState } from 'react'
+import { View, Text, Image, Textarea, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../services'
@@ -10,16 +10,20 @@ import { FLAVOR_AXIS_KEYS, type FlavorProfile } from '../../../domain/types'
 import { MAX_BREW_PHOTOS, selectBrewPhotos } from '../../../services/uploads'
 import { showSavedBrew } from '../../../platform/navigation'
 import { useBrewDraft, draftCurve } from '../../../store/useBrewDraft'
+import BrewCalendar, { brewDateLabel } from '../../../components/brew-calendar'
+import { clockText } from '../../../domain/brewGuide'
 import CurveChart from '../../../components/chart/CurveChart'
 import FlavorRadar from '../../../components/chart/FlavorRadar'
 import Markdown from '../../../components/markdown'
+import { chartPalette } from '../../../styles/colors'
 
 import './index.scss'
 import { useResolvedTheme } from '../../../store/useTheme'
 import BackBar from '../../../components/back-bar'
 
 export default function BrewDetailPage() {
-  const { themeClass } = useResolvedTheme()
+  const { theme, themeClass } = useResolvedTheme()
+  const palette = chartPalette(theme)
   const router = Taro.useRouter()
   const id = router.params.id
   const backFallback = router.params.from === 'save' ? '/pages/home/index' : '/pages/brew/list/index'
@@ -28,8 +32,10 @@ export default function BrewDetailPage() {
   const addDraftImage = useBrewDraft(s => s.addImage)
   const queryClient = useQueryClient()
   const [saving, setSaving] = useState(false)
+  const savingBrew = useRef(false)
   const [addingImages, setAddingImages] = useState(false)
   const [brewDay, setBrewDay] = useState(() => calendarDate(new Date()))
+  const [calendarOpen, setCalendarOpen] = useState(false)
   const [editingNotes, setEditingNotes] = useState<{ note: string; review: string }>()
 
   const { data: record, isError } = useQuery({
@@ -71,6 +77,17 @@ export default function BrewDetailPage() {
         note: draft.note
       }
   const params = record?.params ?? draft.params
+  const guide = curve.meta?.guide
+  const displayedDay = record ? calendarDate(new Date(record.brewDate)) : brewDay
+  const roastDate = roast?.roastDate ? new Date(roast.roastDate.length === 10 ? roast.roastDate + 'T00:00:00' : roast.roastDate) : undefined
+  const roastDay = roastDate && Number.isFinite(roastDate.getTime()) ? calendarDate(roastDate) : undefined
+
+  const timestampForDay = (day: string, original?: Date) => {
+    const date = original ? new Date(original) : day === calendarDate(new Date()) ? new Date() : new Date(day + 'T12:00:00')
+    const [year, month, dateNumber] = day.split('-').map(Number)
+    date.setFullYear(year, month - 1, dateNumber)
+    return (day === roastDay && roastDate && roastDate > date ? roastDate : date).toISOString()
+  }
 
   const diagnosis = useMemo(
     () => (method ? diagnose(method, flavor) : null),
@@ -110,17 +127,16 @@ export default function BrewDetailPage() {
   }
 
   const changeBrewDay = async (day: string) => {
+    setCalendarOpen(false)
     if (!record) {
       setBrewDay(day)
       return
     }
     const date = new Date(record.brewDate)
     if (calendarDate(date) === day || saving || addingImages) return
-    const [year, month, dateNumber] = day.split('-').map(Number)
-    date.setFullYear(year, month - 1, dateNumber)
     setSaving(true)
     try {
-      const updated = await api.updateBrew(record.id, { brewDate: date.toISOString() })
+      const updated = await api.updateBrew(record.id, { brewDate: timestampForDay(day, date) })
       queryClient.setQueryData(['brew', record.id], updated)
       void queryClient.invalidateQueries({ queryKey: ['brews'] })
       void queryClient.invalidateQueries({ queryKey: ['beanBrews', record.beanId] })
@@ -133,7 +149,12 @@ export default function BrewDetailPage() {
   }
 
   const save = async () => {
-    if (saving || addingImages || !draft.beanId) return
+    if (savingBrew.current || saving || addingImages || !draft.beanId) return
+    if (draft.roastBatchId && (!roastDay || brewDay < roastDay)) {
+      void Taro.showToast({ title: roastDay ? '冲煮日期须在烘焙日当天或之后' : '请确认所选炉次的烘焙日期', icon: 'none' })
+      return
+    }
+    savingBrew.current = true
     setSaving(true)
     try {
       const created = await api.createBrew({
@@ -146,18 +167,22 @@ export default function BrewDetailPage() {
         flavor,
         notes: draft.note,
         review: draft.review,
-        brewDate: (brewDay === calendarDate(new Date()) ? new Date() : new Date(brewDay + 'T12:00:00')).toISOString(),
+        brewDate: timestampForDay(brewDay),
+        ...(curve.meta?.guide && { curve }),
         images: draft.images
       })
       queryClient.setQueryData(['brew', created.id], created)
       void queryClient.invalidateQueries({ queryKey: ['brews'] })
       void queryClient.invalidateQueries({ queryKey: ['beanBrews', draft.beanId] })
+      void queryClient.invalidateQueries({ queryKey: ['beans'] })
+      void queryClient.invalidateQueries({ queryKey: ['bean', draft.beanId] })
       void queryClient.invalidateQueries({ queryKey: ['summary'] })
       reset()
       await showSavedBrew(created.id)
     } catch (error: unknown) {
       Taro.showToast({ title: error instanceof Error ? error.message : '保存失败', icon: 'none' })
     } finally {
+      savingBrew.current = false
       setSaving(false)
     }
   }
@@ -217,19 +242,28 @@ export default function BrewDetailPage() {
       </View>
 
       <View className="page__body">
-        {/* 参数 */}
-        <View className="panel">
-          <View className="data-row">
+        <Text className="section-title">冲煮信息</Text>
+        <View className="panel brew-info">
+          <View className="data-row"><Text className="data-row__label">豆子</Text><Text>{bean?.name ?? '—'}</Text></View>
+          <View className="data-row"><Text className="data-row__label">冲煮方式</Text><Text>{method.name}</Text></View>
+          {guide && <View className="data-row"><Text className="data-row__label">冲煮方案</Text><Text>{guide.name}</Text></View>}
+          <Button
+            className={`data-row brew-date-toggle${calendarOpen ? ' brew-date-toggle--open' : ''}`}
+            disabled={saving || addingImages}
+            aria-expanded={calendarOpen}
+            onClick={() => setCalendarOpen(open => !open)}
+          >
             <Text className="data-row__label">冲煮日期</Text>
-            <Picker
-              mode="date"
-              disabled={saving || addingImages}
-              value={record ? calendarDate(new Date(record.brewDate)) : brewDay}
-              onChange={event => void changeBrewDay(String(event.detail.value))}
-            >
-              <Text className="data-row__value signal">{record ? calendarDate(new Date(record.brewDate)) : brewDay} ›</Text>
-            </Picker>
-          </View>
+            <Text>{brewDateLabel(displayedDay)} {calendarOpen ? '⌃' : '⌄'}</Text>
+          </Button>
+        </View>
+        {calendarOpen && <BrewCalendar
+          value={displayedDay}
+          minimum={roastDay}
+          onCancel={() => setCalendarOpen(false)}
+          onConfirm={day => void changeBrewDay(day)}
+        />}
+        <View className="panel brew-detail-params">
           <View className="data-row">
             <Text className="data-row__label">粉量</Text>
             <Text className="data-row__value">{params.doseGrams} g</Text>
@@ -245,13 +279,17 @@ export default function BrewDetailPage() {
             </Text>
           </View>
           <View className="data-row">
-            <Text className="data-row__label">总时长</Text>
+            <Text className="data-row__label">{guide ? '计划时长' : '总时长'}</Text>
             <Text className="data-row__value">{params.brewSeconds} s</Text>
           </View>
           <View className="data-row">
             <Text className="data-row__label">水温</Text>
             <Text className="data-row__value">{params.temperature} ℃</Text>
           </View>
+          {guide?.elapsedSeconds != null && <View className="data-row">
+            <Text className="data-row__label">实际计时</Text>
+            <Text className="data-row__value">{clockText(guide.elapsedSeconds)}</Text>
+          </View>}
           {params.grindSetting && (
             <View className="data-row">
               <Text className="data-row__label">研磨</Text>
@@ -340,7 +378,7 @@ export default function BrewDetailPage() {
         {/* 曲线 */}
         <View className="block">
           <View className="block__head">
-            <Text className="section-title">冲煮曲线</Text>
+            <Text className="section-title">{guide ? '计划冲煮曲线' : '冲煮曲线'}</Text>
             <Text className="mono mute">
               {stats.duration}s · {stats.finalWeight}g
             </Text>
@@ -353,7 +391,7 @@ export default function BrewDetailPage() {
               <View className="stage-legend__item" key={`${s.from}-${i}`}>
                 <View
                   className="stage-legend__dot"
-                  style={{ background: ['#7FD1C1', '#5FA8A0', '#E9B44C', '#6C9BD1'][i % 4] }}
+                  style={{ background: palette.stage[s.stage] }}
                 />
                 <Text className="mute">{s.label}</Text>
               </View>
@@ -395,7 +433,7 @@ export default function BrewDetailPage() {
         )}
         {!id && (
           <View className="actions">
-            <View className="btn btn--primary" onClick={saving || addingImages || !beanId ? undefined : save}>
+            <View className="btn btn--primary" onClick={saving || addingImages || calendarOpen || !beanId ? undefined : save}>
               {saving ? '保存中…' : '保存冲煮记录'}
             </View>
           </View>

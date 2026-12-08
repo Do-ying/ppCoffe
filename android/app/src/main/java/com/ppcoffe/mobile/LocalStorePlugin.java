@@ -30,7 +30,7 @@ import org.json.JSONObject;
 
 @CapacitorPlugin(name = "LocalStore")
 public class LocalStorePlugin extends Plugin {
-    private static final String[] TABLES = {"beans", "brews", "roasts", "equipment", "uploads", "restEvents"};
+    private static final String[] TABLES = {"beans", "brews", "roasts", "equipment", "uploads", "restEvents", "recipes"};
     private static final int MAX_IMAGE_EDGE = 1280;
 
     @PluginMethod
@@ -59,6 +59,7 @@ public class LocalStorePlugin extends Plugin {
             db.beginTransaction();
             try {
                 for (String table : TABLES) {
+                    if (table.equals("recipes") && !snapshot.has(table)) continue;
                     JSONArray rows = snapshot.getJSONArray(table);
                     db.delete(table, null, null);
                     for (int position = 0; position < rows.length(); position++) {

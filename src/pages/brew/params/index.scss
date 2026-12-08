@@ -142,3 +142,13 @@
   padding: var(--sp-3) 0;
   text-align: left;
 }
+
+.recipe-step-time { color: var(--signal); font-family: 'Times New Roman', serif; margin-right: 18rpx; }
+.brew-plan-actions { display: grid; grid-template-columns: 1fr 1.65fr; gap: 14rpx; }
+.brew-plan-actions .btn { width: 100%; margin: 0; border-radius: 18rpx; }
+.brew-plan-actions .btn::after { border: 0; }
+
+.brew-plan-fields { margin-top: 16rpx; }
+.brew-plan-fields .list-row { min-height: 88rpx; gap: 12rpx; }
+.brew-plan-fields .list-row + .list-row { border-top: 1px solid var(--line); }
+.brew-plan-field { flex: 1; width: 100%; text-align: right; }

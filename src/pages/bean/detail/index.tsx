@@ -5,12 +5,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../services'
 import { ROAST_LEVEL_LABELS } from '../../../domain/types'
 import { BREW_METHODS } from '../../../domain/methods'
-import { peakDates, restStageInfo } from '../../../domain/rest'
+import { roastedStock } from '../../../domain/stock'
 import { useResolvedTheme } from '../../../store/useTheme'
 import { usePeakWindows } from '../../../store/usePeakWindows'
 import Icon from '../../../components/icon'
 import BackBar from '../../../components/back-bar'
 import PeakWindowEditor from '../../../components/peak-window'
+import PeakWindowSummary from '../../../components/peak-window/summary'
 
 import './index.scss'
 
@@ -20,13 +21,6 @@ const PROCESS_LABEL: Record<string, string> = {
   honey: '蜜处理',
   anaerobic: '厌氧',
   other: '其他'
-}
-
-const STAGE_LABEL: Record<string, string> = {
-  resting: '养豆期',
-  peak: '赏味期',
-  fading: '风味衰减',
-  unknown: '烘焙日期未知'
 }
 
 const REST_EVENT_LABEL: Record<string, string> = {
@@ -106,9 +100,12 @@ export default function BeanDetailPage() {
     )
   }
 
-  const roastDay = bean.kind === 'green' ? bean.restStage?.roastDate : bean.roastDate
-  const { stage, days, roastDate } = restStageInfo(roastDay, undefined, peakWindow)
-  const windowDates = peakDates(roastDay, peakWindow)
+  const selectedRoast = bean.kind === 'green'
+    ? beanRoasts.find(item => item.id === router.params.roastBatchId && item.completed)
+    : undefined
+  const roastDay = bean.kind === 'green' ? selectedRoast?.roastDate ?? bean.restStage?.roastDate : bean.roastDate
+  const canBrew = bean.kind === 'purchased_roasted' || beanRoasts.some(item => item.completed)
+  const brewUrl = `/pages/brew/bean/index?beanId=${encodeURIComponent(beanId)}${selectedRoast ? `&roastBatchId=${encodeURIComponent(selectedRoast.id)}` : ''}`
 
   return (
     <View className={`page ${themeClass}`}>
@@ -148,6 +145,18 @@ export default function BeanDetailPage() {
           <View className="bean-detail__cover bean-detail__cover--empty"><Icon name="bean" size={34} /></View>
         )}
 
+        <PeakWindowSummary
+          name={bean.name}
+          batchNo={selectedRoast?.batchNo}
+          date={roastDay}
+          window={peakWindow}
+          detailLabel={editingPeak ? '收起赏味期设置' : '调整赏味期'}
+          onDetails={() => setEditingPeak(value => !value)}
+          onBrew={canBrew ? () => void Taro.navigateTo({ url: brewUrl }) : undefined}
+        />
+        {editingPeak && <PeakWindowEditor beanId={beanId} onSaved={() => setEditingPeak(false)} />}
+        {bean.kind === 'green' && !canBrew && <Text className="muted">添加已完成的烘焙炉次后即可冲煮</Text>}
+
         {/* 档案 */}
         <View className="panel">
           <View className="data-row">
@@ -157,39 +166,6 @@ export default function BeanDetailPage() {
               {bean.kind !== 'green' && bean.roastLevel && ` · ${ROAST_LEVEL_LABELS[bean.roastLevel]}`}
             </Text>
           </View>
-          <View className="data-row">
-            <Text className="data-row__label">{bean.kind === 'green' ? '最近烘焙' : '烘焙日期'}</Text>
-            <Text className="data-row__value">
-              {roastDate ? `${roastDate}（${days} 天）`
-                : bean.kind === 'green' ? '尚无已完成炉次' : '未知'}
-            </Text>
-          </View>
-          <View className="data-row">
-            <Text className="data-row__label">养豆状态</Text>
-            <Text
-              className={
-                stage === 'peak'
-                  ? 'data-row__value signal'
-                  : stage === 'resting'
-                    ? 'data-row__value warn'
-                    : stage === 'unknown'
-                      ? 'data-row__value mute'
-                      : 'data-row__value danger'
-              }
-            >
-              {STAGE_LABEL[stage]}
-            </Text>
-          </View>
-          <View className="data-row">
-            <Text className="data-row__label">最佳赏味期</Text>
-            <Text className="data-row__value">
-              {windowDates ? `${windowDates.start} 至 ${windowDates.end}` : `烘焙后第 ${peakWindow.startDay}–${peakWindow.endDay} 天`}
-            </Text>
-          </View>
-          <View className="btn btn--ghost bean-detail__peak-button" onClick={() => setEditingPeak(!editingPeak)}>
-            {editingPeak ? '收起赏味期设置' : '调整赏味期'}
-          </View>
-          {editingPeak && <PeakWindowEditor beanId={beanId} onSaved={() => setEditingPeak(false)} />}
           {bean.kind === 'green' ? (
             <>
               <View className="data-row">
@@ -348,6 +324,9 @@ export default function BeanDetailPage() {
                       {[r.roastLevel && ROAST_LEVEL_LABELS[r.roastLevel], r.roaster,
                         `失重 ${r.weightLossPercent}%`, `DTR ${r.dtrPercent}%`].filter(Boolean).join(' · ')}
                     </Text>
+                    {bean.kind === 'green' && r.completed && brews && <Text className="mute list-row__sub">
+                      熟豆剩余 {roastedStock(r, beanBrews)} g / {r.outGrams} g
+                    </Text>}
                   </View>
                   <View className="list-row__side">
                     <Text className="mono list-row__meta">

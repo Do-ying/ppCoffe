@@ -3,12 +3,14 @@ import type {
   BrewImage,
   BrewParams,
   BrewStep,
-  CurveStage,
   FlavorAxes,
+  Recipe,
   TempStage
 } from '../domain/types'
 import { BREW_METHODS, calcRatio } from '../domain/methods'
 import { generatePlanCurve } from '../domain/curve/generate'
+import { defaultBrewRecipe, guideCurve, scaleBrewSteps } from '../domain/brewGuide'
+import { chartPalette } from '../styles/colors'
 
 /**
  * 冲煮草稿状态
@@ -22,6 +24,9 @@ export interface BrewDraft {
   methodId: string
   params: BrewParams
   steps: BrewStep[]
+  recipe?: Recipe
+  guideRatio?: number
+  guideElapsedSeconds?: number
   axes: FlavorAxes
   descriptors: { id: string; label: string; category: string; intensity: number; tempStage: TempStage }[]
   defects: { id: string; label: string; severity: number }[]
@@ -61,6 +66,7 @@ function initialParams(methodId: string): BrewParams {
     yieldGrams: method.params.yieldGrams?.default ?? Math.round(water * 0.9),
     brewSeconds: method.params.brewSeconds?.default ?? 165,
     temperature: method.params.temperature?.default ?? 93,
+    pressureBar: method.params.pressureBar?.default,
     preinfusionSeconds: method.params.preinfusionSeconds?.default,
     grindSetting: method.params.grindSetting?.hint
   }
@@ -72,6 +78,8 @@ interface BrewDraftState {
   draft: BrewDraft
   /** 切换冲煮方式：重置参数为该方式默认值，并带出默认注水计划 */
   setMethod: (methodId: string) => void
+  setRecipe: (recipe: Recipe) => void
+  setGuideElapsed: (seconds?: number) => void
   setParam: (key: keyof BrewParams, value: number | string | undefined) => void
   setSteps: (steps: BrewStep[]) => void
   setAxis: (axis: keyof FlavorAxes, value: number) => void
@@ -81,6 +89,7 @@ interface BrewDraftState {
   setNote: (n: string) => void
   setReview: (r: string) => void
   toggleEquipment: (id: string) => void
+  setEquipmentIds: (ids: string[]) => void
   addImage: (img: BrewImage) => void
   removeImage: (id: string) => void
   setBeanId: (id: string) => void
@@ -113,16 +122,35 @@ export const useBrewDraft = create<BrewDraftState>((set, get) => ({
         ...get().draft,
         methodId,
         params: initialParams(methodId),
-        steps: method.defaultSteps
+        steps: method.defaultSteps,
+        recipe: undefined,
+        guideRatio: undefined,
+        guideElapsedSeconds: undefined
       }
     })
   },
 
+  setRecipe: recipe => {
+    const params = { ...initialParams(recipe.method), ...recipe.params }
+    const steps = scaleBrewSteps(recipe, params.waterGrams)
+    params.ratio = calcRatio(params)
+    params.brewSeconds = steps[steps.length - 1]?.atSecond ?? params.brewSeconds
+    params.preinfusionSeconds = undefined
+    set({ draft: { ...get().draft, methodId: recipe.method, recipe, params, steps, guideRatio: params.ratio, guideElapsedSeconds: undefined } })
+  },
+
+  setGuideElapsed: guideElapsedSeconds => set({ draft: { ...get().draft, guideElapsedSeconds } }),
+
   setParam: (key, value) => {
     const draft = get().draft
     const params = { ...draft.params, [key]: value } as BrewParams
+    if (draft.recipe && key === 'doseGrams' && draft.guideRatio) {
+      params.waterGrams = Math.round(params.doseGrams * draft.guideRatio)
+    }
     params.ratio = calcRatio(params)
-    set({ draft: { ...draft, params } })
+    const steps = draft.recipe ? scaleBrewSteps(draft.recipe, params.waterGrams, params.brewSeconds) : draft.steps
+    const guideRatio = draft.recipe && key === 'waterGrams' && params.ratio > 0 ? params.ratio : draft.guideRatio
+    set({ draft: { ...draft, params, steps, guideRatio } })
   },
 
   setSteps: steps => set({ draft: { ...get().draft, steps } }),
@@ -169,6 +197,8 @@ export const useBrewDraft = create<BrewDraftState>((set, get) => ({
     set({ draft: { ...draft, images: [...draft.images, img] } })
   },
 
+  setEquipmentIds: equipmentIds => set({ draft: { ...get().draft, equipmentIds } }),
+
   removeImage: id => {
     const draft = get().draft
     set({ draft: { ...draft, images: draft.images.filter(x => x.id !== id) } })
@@ -202,13 +232,12 @@ export const useBrewDraft = create<BrewDraftState>((set, get) => ({
 
 /** 从草稿生成曲线（供曲线页与详情页复用） */
 export function draftCurve(draft: BrewDraft) {
+  if (draft.recipe) return guideCurve(draft.recipe, draft.steps, draft.guideElapsedSeconds)
+  if (draft.guideElapsedSeconds != null) {
+    return guideCurve({ ...defaultBrewRecipe(draft.methodId), name: '手动设置' }, draft.steps, draft.guideElapsedSeconds)
+  }
   return generatePlanCurve(draft.steps, draft.params.brewSeconds)
 }
 
 /** 阶段色板（与设计令牌保持一致） */
-export const STAGE_COLORS: Record<CurveStage, string> = {
-  preinfusion: '#6C9BD1',
-  bloom: '#7FD1C1',
-  extraction: '#5FA8A0',
-  drawdown: '#E9B44C'
-}
+export const STAGE_COLORS = { ...chartPalette('dark').stage }

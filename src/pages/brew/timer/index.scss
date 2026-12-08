@@ -1,0 +1,72 @@
+@import '../../../styles/parts.scss';
+
+.brew-timer button::after { border: 0; }
+.timer__english { display: block; font-family: 'Times New Roman', serif; color: var(--text-dim); }
+.timer__context { display: flex; justify-content: space-between; gap: 16rpx; margin-bottom: 20rpx; font-size: var(--fs-sm); color: var(--text-dim); }
+.timer__context > :last-child { white-space: nowrap; }
+.timer__hero {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  min-height: 305rpx;
+  padding: 26rpx;
+  border-radius: 32rpx;
+  background: #26272a;
+  color: #e4e5e8;
+}
+.timer__elapsed { padding-right: 16rpx; font-size: var(--fs-sm); }
+.timer__hero--clock { grid-template-columns: 1fr; text-align: center; }
+.timer__hero--clock .timer__elapsed { padding-right: 0; }
+.timer__elapsed text, .timer__label { display: block; }
+.timer__clock { font: 700 clamp(78rpx, 12vw, 126rpx)/1.2 'Times New Roman', serif; font-variant-numeric: tabular-nums; color: #fff; }
+.pour-demo { min-width: 0; text-align: center; border-left: 1px solid #50535a; }
+.pour-demo__cup {
+  position: relative;
+  width: 190rpx;
+  max-width: 94%;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 50%;
+  border: 1px solid #adb0b8;
+  background: repeating-conic-gradient(from 0deg, #474950 0deg 12deg, #8a8d95 13deg 14deg, #474950 15deg);
+}
+.pour-demo__bed {
+  position: absolute;
+  inset: 12%;
+  border-radius: 50%;
+  border: 2px solid #b99979;
+  background: radial-gradient(circle at 25% 32%, #c9a780 0 4%, transparent 5%),
+    radial-gradient(circle at 70% 64%, #775339 0 3%, transparent 4%),
+    radial-gradient(circle at 41% 68%, #c9a780 0 3%, transparent 4%), #896447;
+}
+.pour-demo__trail, .pour-demo__drop { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; }
+.pour-demo__trail { width: 4rpx; height: 4rpx; background: #d1b999; }
+.pour-demo__trail--poured { background: #fbf7f2; }
+.pour-demo__drop { width: 12rpx; height: 12rpx; background: #fbf7f2; box-shadow: 0 0 0 1px #8a8d95; }
+.pour-demo__ripple { position: absolute; inset: -7rpx; border: 1px solid #efebe5; border-radius: 50%; }
+.pour-demo__still { display: none; }
+.timer__demo-label { display: block; margin: 10rpx 0 0; color: inherit; font-size: var(--fs-xs); }
+@media (prefers-reduced-motion: reduce) {
+  .pour-demo__drop--moving, .pour-demo__ripple { visibility: hidden; }
+  .pour-demo__trail--poured { background: #d1b999; }
+  .pour-demo__still { display: block; position: absolute; right: 14%; bottom: 15%; color: #fff; font-size: var(--fs-md); }
+}
+.timer__track { display: flex; position: relative; gap: 5rpx; margin: 28rpx 4rpx; height: 12rpx; }
+.timer__span { flex-basis: 0; border-radius: 999px; background: var(--surface-3); }
+.timer__span--current { background: #aeb0b7; }
+.timer__marker { position: absolute; top: 50%; width: 22rpx; height: 22rpx; border: 2px solid var(--signal); border-radius: 50%; background: var(--surface); transform: translate(-50%, -50%); }
+.timer__current, .timer__next { padding: 22rpx 24rpx; border: 1px solid var(--line); border-radius: 24rpx; color: var(--text); }
+.timer__current { background: var(--signal-soft); }
+.timer__stage-head, .timer__weights, .timer__next { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.timer__label, .timer__instruction { color: var(--text-dim); font-size: var(--fs-xs); }
+.timer__remaining { flex-shrink: 0; padding: 7rpx 14rpx; border-radius: 999px; color: var(--amber); background: rgba(222, 180, 72, .17); font-size: var(--fs-xs); }
+.timer__instruction { display: block; margin-top: 12rpx; }
+.timer__weights { margin-top: 18rpx; padding-top: 16rpx; border-top: 1px solid var(--line); }
+.timer__weights > * { flex: 1; text-align: center; font: 700 var(--fs-lg) 'Times New Roman', serif; color: var(--signal); }
+.timer__weights > * + * { border-left: 1px solid var(--line); }
+.timer__weights .timer__label { font: normal var(--fs-xs) var(--font-sans); }
+.timer__next { margin-top: 16rpx; background: var(--surface); font-size: var(--fs-sm); }
+.timer__next > :last-child { text-align: right; }
+.timer__actions { display: flex; gap: 14rpx; margin-top: 28rpx; }
+.timer__actions .btn { flex: 1; margin: 0; border-radius: 18rpx; }
+.timer__actions .btn--ghost { color: var(--text); }

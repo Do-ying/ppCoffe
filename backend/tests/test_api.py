@@ -225,6 +225,39 @@ def bean_id(client):
     return body["data"]["id"]
 
 
+def test_brew_stock_preserves_legacy_count_and_tracks_new_doses(client):
+    status, _ = call(client, "POST", "/api/v1/import", {
+        "beans": [{"id": "bn_stock", "name": "盘点过的豆子", "kind": "purchased_roasted",
+                   "weightGrams": 200, "remainingGrams": 110}],
+        "brews": [{"id": "br_legacy", "beanId": "bn_stock", "method": "pour_over_v60",
+                   "params": {"doseGrams": 15}}],
+    })
+    assert status == 200
+    _, bean = call(client, "GET", "/api/v1/beans/bn_stock")
+    assert bean["data"]["remainingGrams"] == 110
+
+    status, body = call(client, "POST", "/api/v1/brews", {
+        "beanId": "bn_stock", "method": "pour_over_v60", "brewDate": "2026-11-15",
+        "params": {"doseGrams": 15.5},
+    })
+    assert status == 201
+    brew_url = f"/api/v1/brews/{body['data']['id']}"
+    _, bean = call(client, "GET", "/api/v1/beans/bn_stock")
+    assert bean["data"]["remainingGrams"] == 94.5
+
+    _, bean = call(client, "PATCH", "/api/v1/beans/bn_stock", {"remainingGrams": 85})
+    assert bean["data"]["remainingGrams"] == 85
+    status, _ = call(client, "PATCH", brew_url, {"params": {"doseGrams": 16.5}})
+    assert status == 200
+    _, bean = call(client, "GET", "/api/v1/beans/bn_stock")
+    assert bean["data"]["remainingGrams"] == 84
+
+    status, _ = call(client, "DELETE", brew_url)
+    assert status == 200
+    _, beans = call(client, "GET", "/api/v1/beans")
+    assert beans["data"]["items"][0]["remainingGrams"] == 100.5
+
+
 def test_create_brew_auto_derives_curve(client, bean_id):
     status, body = call(
         client,
@@ -581,6 +614,41 @@ def test_recipe_crud(client):
 
     status, _ = call(client, "DELETE", f"/api/v1/recipes/{recipe_id}")
     assert status == 200
+
+
+def test_guided_recipe_preserves_actions_and_validates_totals(client):
+    params = {"doseGrams": 15, "waterGrams": 240, "brewSeconds": 165}
+    steps = [
+        {"atSecond": 90, "toGrams": 240, "label": "绕圈注水", "stage": "extraction", "action": "circle", "instruction": "从中心向外"},
+        {"atSecond": 165, "toGrams": 240, "label": "滴滤", "stage": "drawdown", "action": "drawdown"},
+    ]
+    status, body = call(client, "POST", "/api/v1/recipes", {
+        "name": "分段示例", "method": "pour_over_v60", "params": params, "steps": steps,
+    })
+    assert status == 201
+    recipe = body["data"]
+    status, body = call(client, "PATCH", f"/api/v1/recipes/{recipe['id']}", {
+        "params": {**params, "waterGrams": 225},
+    })
+    assert status == 422
+    status, body = call(client, "GET", f"/api/v1/recipes/{recipe['id']}")
+    assert status == 200
+    assert body["data"]["steps"] == steps
+    assert body["data"]["params"]["waterGrams"] == 240
+
+
+def test_cold_brew_recipe_can_run_for_more_than_one_hour(client):
+    status, body = call(client, "POST", "/api/v1/recipes", {
+        "name": "隔夜冷萃", "method": "cold_brew",
+        "params": {"doseGrams": 100, "waterGrams": 1000, "brewSeconds": 54000},
+        "steps": [
+            {"atSecond": 8, "toGrams": 1000, "action": "center"},
+            {"atSecond": 54000, "toGrams": 1000, "action": "wait"},
+        ],
+    })
+    assert status == 201
+    status, _ = call(client, "PATCH", f"/api/v1/recipes/{body['data']['id']}", {"method": "pour_over_v60"})
+    assert status == 422
 
 
 # --------------------------------------------------------------------- #
@@ -1221,6 +1289,8 @@ def test_brew_requires_roast_batch_for_green_bean(client):
     )
     assert status == 201
     assert body["data"]["roastBatchId"] == roast["id"]
+    _, current = call(client, "GET", f"/api/v1/beans/{bean['id']}", headers=headers)
+    assert current["data"]["remainingGrams"] == 700
 
 
 def test_bean_kind_locked_when_has_records(client):

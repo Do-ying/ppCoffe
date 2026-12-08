@@ -1,10 +1,11 @@
 import { useMemo } from 'react'
-import { View, Text, Image } from '@tarojs/components'
+import { Button, View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../../services'
 import type { Equipment } from '../../../domain/types'
 import { useResolvedTheme } from '../../../store/useTheme'
+import Icon from '../../../components/icon'
 
 import './index.scss'
 
@@ -42,51 +43,55 @@ export default function EquipmentListPage() {
   }, [data])
 
   return (
-    <View className={`page ${themeClass}`}>
+    <View className={`page equipment-list ${themeClass}`}>
       <View className="page__header">
-        <Text className="eyebrow">EQUIPMENT</Text>
-        <Text className="page__title">器具</Text>
-        <Text className="dim list-sub">
-          共 {(data?.items ?? []).length} 件 · 磨豆机的刻度基准会用于研磨度记录
-        </Text>
+        <View className="equipment-list__heading">
+          <View className="equipment-list__title">
+            <Text className="page__title">器具</Text>
+            <Text className="equipment-list__english">Equipment</Text>
+          </View>
+          <Button
+            className="equipment-list__add"
+            onClick={() => Taro.navigateTo({ url: '/pages/equipment/edit/index' })}
+          >
+            新增器具
+          </Button>
+        </View>
       </View>
 
       <View className="page__body">
+        <Text className="equipment-list__subtitle">共 {(data?.items ?? []).length} 件</Text>
         {grouped.map(([type, items]) => (
           <View className="block" key={type}>
-            <Text className="eyebrow group-label">{EQUIPMENT_TYPE_LABELS[type]}</Text>
+            <Text className="equipment-list__group">{EQUIPMENT_TYPE_LABELS[type]}</Text>
+            {type === 'grinder' && <Text className="equipment-list__hint">磨豆机的刻度基准会用于研磨度记录</Text>}
             <View className="panel panel--flush">
               {items.map((e, i) => (
-                <View
+                <Button
                   key={e.id}
                   className={i > 0 ? 'list-row list-row--bordered' : 'list-row'}
                   onClick={() => Taro.navigateTo({ url: `/pages/equipment/edit/index?id=${e.id}` })}
                 >
-                  {e.imageUrl && <Image className="equipment-thumbnail" src={e.imageUrl} mode="aspectFill" />}
+                  {e.imageUrl ? <Image className="equipment-thumbnail" src={e.imageUrl} mode="aspectFill" /> : (
+                    <View className="equipment-thumbnail equipment-thumbnail--icon" ariaHidden>
+                      <Icon name={type === 'grinder' ? 'grinder' : 'tool'} size={28} />
+                    </View>
+                  )}
                   <View className="list-row__main">
                     <Text className="list-row__title">{e.name}</Text>
-                    <Text className="mute list-row__sub">
+                    <Text className="dim list-row__sub">
                       {[e.brand, e.model].filter(Boolean).join(' · ') || EQUIPMENT_TYPE_LABELS[e.type]}
                     </Text>
-                    {e.notes && <Text className="mute list-row__sub">备注：{e.notes}</Text>}
+                    {e.notes && <Text className="dim list-row__sub">备注：{e.notes}</Text>}
                   </View>
-                  <Text className="mute list-row__meta">›</Text>
-                </View>
+                  <View className="equipment-list__chevron" ariaHidden />
+                </Button>
               ))}
             </View>
           </View>
         ))}
 
         {!grouped.length && <View className="empty">还没有添加器具</View>}
-
-        <View className="actions">
-          <View
-            className="btn btn--primary"
-            onClick={() => Taro.navigateTo({ url: '/pages/equipment/edit/index' })}
-          >
-            新增器具
-          </View>
-        </View>
       </View>
     </View>
   )

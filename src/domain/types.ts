@@ -72,6 +72,8 @@ export const FLAVOR_AXIS_LABELS: Record<keyof FlavorAxes, string> = {
 }
 
 /** 注水/萃取分段 */
+export type BrewAction = 'bloom' | 'circle' | 'center' | 'wait' | 'drawdown'
+
 export interface BrewStep {
   /** 到达该时刻的秒数 */
   atSecond: number
@@ -79,6 +81,9 @@ export interface BrewStep {
   toGrams: number
   label: string
   stage: CurveStage
+  /** 引导步骤在 atSecond 结束，累计重量由上一段目标与本段注水量确定。 */
+  action?: BrewAction
+  instruction?: string
 }
 
 /** 冲煮方式元数据：方式联动风味的唯一数据源 */
@@ -146,6 +151,7 @@ export interface BrewParams {
   /** 研磨度数值（部分磨豆机支持刻度换算） */
   grindValue?: number
   preinfusionSeconds?: number
+  pressureBar?: number
   /** 粉液比，由 doseGrams / waterGrams 派生 */
   ratio?: number
 }
@@ -174,6 +180,10 @@ export interface BrewCurve {
   source: CurveSource
   points: CurvePoint[]
   stages: CurveStageSpan[]
+  meta?: {
+    guide?: { recipeId: string; name: string; plannedSeconds: number; elapsedSeconds?: number }
+    [key: string]: unknown
+  }
 }
 
 /** 冲煮记录附图（存于 MinIO 对象存储） */
@@ -195,6 +205,7 @@ export interface BrewRecord {
   id: string
   beanId: string
   roastBatchId?: string
+  stockTracked?: boolean
   method: string
   /** 使用的器具 id（冲煮器具 / 磨豆机 / 秤） */
   equipmentIds?: string[]
@@ -276,8 +287,10 @@ export interface Bean {
   /** ISO date */
   roastDate: string | null
   weightGrams: number
-  /** 剩余克数：生豆按炉次汇总计算，成品豆为录入值；库存待核对时为 undefined */
+  /** 剩余克数：生豆按投豆量计算，成品豆按冲煮粉量扣减 */
   remainingGrams: number | null | undefined
+  /** 库存盘点基准，保存在备份和本地快照中 */
+  stockBaseGrams?: number
   tags: string[]
   imageUrl?: string | null
   notes?: string
@@ -433,4 +446,6 @@ export interface Recipe {
   steps: BrewStep[]
   notes?: string
   createdAt: string
+  updatedAt?: string
+  favorite?: boolean
 }

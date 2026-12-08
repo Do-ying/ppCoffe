@@ -15,6 +15,7 @@
     "build:weapp": "taro build --type weapp",
     "dev:weapp": "npm run build:weapp -- --watch",
     "build:h5": "TARO_APP_OUTPUT_ROOT=dist-h5 taro build --type h5",
+    "build:h5:browser": "TARO_APP_API_MODE=browser TARO_APP_OUTPUT_ROOT=dist-h5-browser taro build --type h5 && node scripts/build-browser-assets.cjs dist-h5-browser",
     "build:ios:web": "TARO_APP_API_MODE=local TARO_APP_OUTPUT_ROOT=dist-h5-ios taro build --type h5",
     "dev:h5": "TARO_APP_OUTPUT_ROOT=dist-h5 taro build --type h5 --watch",
     "typecheck": "tsc --noEmit -p tsconfig.json",

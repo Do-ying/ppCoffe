@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { View, Text, Input, Textarea, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, isLocalMode } from '../../../services'
+import { api, isBrowserMode, isLocalMode } from '../../../services'
 import type { Equipment } from '../../../domain/types'
 import { pickImages, type PickedImage } from '../../../platform/image'
 import { uploadCoverImage } from '../../../services/uploads'
@@ -214,7 +214,7 @@ export default function EquipmentEditPage() {
           </View>
         </View>
 
-        {isLocalMode && (
+        {(isLocalMode || isBrowserMode) && (
           <View className="block">
             <Text className="section-title">器具图片</Text>
             <View className="equipment-cover btn btn--ghost" onClick={chooseImage}>

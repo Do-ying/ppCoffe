@@ -1,9 +1,9 @@
-import { useMemo } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { View, Text } from '@tarojs/components'
 import Taro from '@tarojs/taro'
-import { BREW_METHODS } from '../../../domain/methods'
+import { BREW_METHODS, POUR_OVER, isPourOverMethod } from '../../../domain/methods'
 import { FLAVOR_AXIS_KEYS, FLAVOR_AXIS_LABELS } from '../../../domain/types'
-import { useBrewDraft } from '../../../store/useBrewDraft'
+import { openBrewSetup } from '../../../platform/brewFlow'
 import { chartPalette } from '../../../styles/colors'
 
 import './index.scss'
@@ -35,22 +35,28 @@ function methodSignature(m: (typeof BREW_METHODS)[number]) {
 export default function MethodPage() {
   const { theme, themeClass } = useResolvedTheme()
   const router = Taro.useRouter()
-  const preset = router.params.method
-  const setMethod = useBrewDraft(s => s.setMethod)
+  const [fromHome] = useState(router.params.from === 'home')
+  const advancing = useRef(false)
   const axisColors = chartPalette(theme).axis
 
   const grouped = useMemo(() => {
     const map: Record<string, (typeof BREW_METHODS)[number][]> = {}
-    BREW_METHODS.forEach(m => {
+    BREW_METHODS.filter(m => !isPourOverMethod(m.id)).forEach(m => {
       if (!map[m.category]) map[m.category] = []
       map[m.category].push(m)
     })
     return map
   }, [])
 
-  const choose = (id: string) => {
-    setMethod(id)
-    Taro.navigateTo({ url: '/pages/brew/params/index' })
+  const choose = async (id: string) => {
+    if (advancing.current) return
+    advancing.current = true
+    try {
+      if (fromHome) await Taro.navigateTo({ url: `/pages/brew/bean/index?method=${id}` })
+      else await openBrewSetup(id)
+    } finally {
+      advancing.current = false
+    }
   }
 
   return (
@@ -60,11 +66,17 @@ export default function MethodPage() {
         <Text className="eyebrow">BREW METHOD</Text>
         <Text className="page__title">选择冲煮方式</Text>
         <Text className="dim method-sub">
-          方式决定了参数区间与目标风味，选择后表单与词库会随之联动
+          {fromHome ? '先选冲煮方式，再选这杯用的豆子' : '选择这杯咖啡的冲煮方式'}
         </Text>
       </View>
 
       <View className="page__body">
+        <View className="block">
+          <View className="method" onClick={() => void choose(POUR_OVER)}>
+            <View className="method__head"><Text className="method__name">手冲</Text><Text className="method__sig">›</Text></View>
+            <Text className="mute method__summary">V60、Kalita Wave、Origami、Chemex</Text>
+          </View>
+        </View>
         {Object.keys(grouped).map(cat => (
           <View className="block" key={cat}>
             <Text className="eyebrow method-cat">{CATEGORY_LABEL[cat]}</Text>
@@ -72,8 +84,8 @@ export default function MethodPage() {
               {grouped[cat].map(m => (
                 <View
                   key={m.id}
-                  className={preset === m.id ? 'method method--active' : 'method'}
-                  onClick={() => choose(m.id)}
+                  className="method"
+                  onClick={() => void choose(m.id)}
                 >
                   <View className="method__head">
                     <Text className="method__name">{m.name}</Text>

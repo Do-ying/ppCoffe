@@ -28,7 +28,9 @@ _ADDED_COLUMNS: Dict[str, List[tuple]] = {
     "beans": [
         ("kind", "VARCHAR(24)", "豆子类型 purchased_roasted/green，NULL 表示待确认"),
         ("purchase_cost_cents", "INTEGER", "实付豆款(分)，NULL 表示未填写采购价"),
+        ("stock_base_grams", "FLOAT", "盘点时的余量加上已记账粉量(g)"),
     ],
+    "brews": [("stock_tracked", "BOOLEAN", "计入成品豆库存")],
     "roasts": [
         ("roast_level", "VARCHAR(32)", "每炉烘焙度"),
     ],

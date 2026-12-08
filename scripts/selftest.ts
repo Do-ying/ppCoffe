@@ -11,6 +11,7 @@ import { generatePlanCurve, generateKeypointCurve, computeFlow, curveStats } fro
 import { computeRoR, computeDTR, computePhaseRatio, computeWeightLoss, parseArtisanAlog } from '../src/domain/curve/roast.ts'
 import { diagnose } from '../src/domain/diagnosis/index.ts'
 import { matchScore, axesDelta } from '../src/domain/flavor.ts'
+import { BUILTIN_RECIPES, builtInRecipesFor, guideCurve, scaleBrewSteps } from '../src/domain/brewGuide.ts'
 
 let passed = 0
 function test(name, fn) {
@@ -58,6 +59,31 @@ test('越界参数能被检出', () => {
 })
 
 console.log('\n[2] 曲线生成')
+
+test('分段方案缩放水量，等待和滴滤段保持水平', () => {
+  const recipe = BUILTIN_RECIPES.find(item => item.id === 'v60_pulsed')!
+  const steps = scaleBrewSteps(recipe, 225)
+  assert.deepStrictEqual(steps.map(step => step.toGrams), [34, 34, 135, 225, 225])
+  assert.deepStrictEqual(steps.map(step => step.atSecond), [12, 35, 65, 95, 165])
+  const curve = guideCurve(recipe, steps, 161)
+  assert.ok(curve.points.slice(13, 36).every(point => point.flow === 0 && point.w === 34))
+  assert.ok(curve.points.slice(96).every(point => point.flow === 0 && point.w === 225))
+  assert.strictEqual(curve.meta?.guide?.elapsedSeconds, 161)
+  assert.strictEqual(curve.meta?.guide?.plannedSeconds, 165)
+})
+
+test('各滤杯有对应的方案，长时冷萃保留阶段端点并限制采样量', () => {
+  const [kalita] = builtInRecipesFor('pour_over_kalita')
+  assert.equal(kalita.method, 'pour_over_kalita')
+  assert.equal(scaleBrewSteps(kalita, 250).at(-1)?.atSecond, 180)
+  const [coldBrew] = builtInRecipesFor('cold_brew')
+  const steps = scaleBrewSteps(coldBrew, 1000)
+  const curve = guideCurve(coldBrew, steps)
+  assert.ok(curve.points.length <= 902)
+  assert.equal(curve.points[1].t, steps[0].atSecond)
+  assert.equal(curve.points.at(-1)?.t, 54000)
+  assert.equal(curve.points.at(-1)?.w, 1000)
+})
 
 test('plan 曲线：重量单调不减，终点等于目标水量', () => {
   const m = METHOD_MAP['pour_over_v60']

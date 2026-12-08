@@ -2,7 +2,7 @@ import Taro from '@tarojs/taro'
 import { create } from 'zustand'
 import { DEFAULT_PEAK_WINDOW, type PeakWindow } from '../domain/rest'
 
-const STORAGE_KEY = 'ppcoffe.peakWindows'
+const STORAGE_KEY = process.env.TARO_APP_API_MODE === 'browser' ? 'ppcoffe.browser.peakWindows' : 'ppcoffe.peakWindows'
 
 interface PeakSettings {
   defaultWindow: PeakWindow

@@ -5,7 +5,7 @@ from __future__ import annotations
 from flask import Blueprint, request
 
 from ..envelope import ok
-from ..errors import NotFound
+from ..errors import NotFound, ValidationFailed
 from ..extensions import db
 from ..ids import new_id
 from ..models.misc import Recipe
@@ -29,6 +29,26 @@ def _get_recipe(recipe_id: str) -> Recipe:
         raise NotFound("配方不存在")
     ensure_owner(recipe, current_user())
     return recipe
+
+
+def _validate_guide(params: dict, steps: list, method: str) -> None:
+    if not any(step.get("action") for step in steps):
+        return
+    elapsed = 0
+    weight = 0.0
+    max_hours = 24 if method == "cold_brew" else 1
+    for step in steps:
+        end = step["atSecond"]
+        target = step["toGrams"]
+        action = step.get("action")
+        if not action or not elapsed < end <= max_hours * 3600:
+            raise ValidationFailed(f"引导步骤的结束时间须递增，且总时长不得超过 {max_hours} 小时", field="steps")
+        if target < weight or (action in ("wait", "drawdown")) != (target == weight):
+            raise ValidationFailed("注水阶段须增加水量，等待和滴滤阶段保持累计水量", field="steps")
+        elapsed = end
+        weight = target
+    if weight <= 0 or elapsed != params.get("brewSeconds") or weight != params.get("waterGrams"):
+        raise ValidationFailed("步骤总时长和总水量须与方案参数一致", field="steps")
 
 
 @bp.get("")
@@ -58,6 +78,7 @@ def list_recipes():
 def create_recipe():
     """新建配方。"""
     data = parse_with(RecipeCreateSchema())
+    _validate_guide(data.get("params") or {}, data.get("steps") or [], data["method"])
     user = current_user()
     recipe = Recipe(
         id=new_id("rc"),
@@ -85,6 +106,9 @@ def update_recipe(recipe_id: str):
     """更新配方。"""
     recipe = _get_recipe(recipe_id)
     data = parse_with(RecipeUpdateSchema(), partial=True)
+    if {"params", "steps", "method"} & data.keys():
+        _validate_guide(data.get("params", recipe.params) or {}, data.get("steps", recipe.steps) or [],
+                        data.get("method", recipe.method))
     if "name" in data:
         recipe.name = data["name"]
     if "method" in data:

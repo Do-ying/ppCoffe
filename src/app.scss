@@ -66,6 +66,31 @@ taro-textarea-core > .taro-textarea {
   padding-top: calc(env(safe-area-inset-top) + 12px);
 }
 
+/* H5 的 TabBar 带内联默认颜色，直接跟随页面解析出的主题。 */
+:root[data-theme] .weui-tabbar {
+  background-color: var(--surface) !important;
+}
+
+:root[data-theme] .weui-tabbar__label {
+  color: var(--text-dim) !important;
+}
+
+:root[data-theme] .weui-bar__item_on .weui-tabbar__label {
+  color: var(--signal) !important;
+}
+
+:root[data-theme='light'] .weui-tabbar .weui-bar__item_on img {
+  filter: brightness(0.33);
+}
+
+:root[data-theme='dark'] .weui-tabbar img {
+  filter: brightness(1.35);
+}
+
+:root[data-theme='dark'] .weui-tabbar .weui-bar__item_on img {
+  filter: brightness(2);
+}
+
 /* ---------- 通用排版 ---------- */
 .mono {
   font-family: var(--font-mono);
@@ -149,7 +174,7 @@ taro-textarea-core > .taro-textarea {
 .tag--active {
   border-color: var(--signal);
   color: var(--signal);
-  background: rgba(127, 209, 193, 0.08);
+  background: var(--signal-soft);
 }
 
 /* ---------- 按钮 ---------- */
@@ -165,7 +190,7 @@ taro-textarea-core > .taro-textarea {
 
 .btn--primary {
   background: var(--signal);
-  color: #0d0f0e;
+  color: var(--on-signal);
 }
 
 .btn--ghost {

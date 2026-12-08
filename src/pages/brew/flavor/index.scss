@@ -75,11 +75,11 @@
 }
 
 .legend__swatch--base {
-  background: repeating-linear-gradient(90deg, #69726c 0 4rpx, transparent 4rpx 7rpx);
+  background: repeating-linear-gradient(90deg, var(--text-mute) 0 4rpx, transparent 4rpx 7rpx);
 }
 
 .legend__swatch--actual {
-  background: #7fd1c1;
+  background: var(--signal);
 }
 
 /* ---------- 六轴 ---------- */

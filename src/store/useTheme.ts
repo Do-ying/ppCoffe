@@ -5,8 +5,8 @@ import { useEffect } from 'react'
 /**
  * 主题状态
  *
- * 三种模式：深色（默认）/ 浅色 / 跟随系统。
- * 颜色本身全部落在 CSS 变量里（styles/themes.scss），切换只换变量值。
+ * 三种模式：深色 / 浅色 / 跟随系统。
+ * 本地 App 和浏览器默认使用浅色，页面配色见 styles/themes.scss。
  * 主题解析结果会落到具体主题（dark | light），再分发给：
  *   H5      —— <html data-theme="...">
  *   小程序   —— 页面根节点的 .theme-* 类 + setBackgroundColor
@@ -15,26 +15,26 @@ import { useEffect } from 'react'
 export type ThemeMode = 'dark' | 'light' | 'auto'
 export type ResolvedTheme = 'dark' | 'light'
 
-const STORAGE_KEY = 'ppcoffe.theme'
-const DEFAULT_MODE: ResolvedTheme = process.env.TARO_APP_API_MODE === 'local' ? 'light' : 'dark'
+const STORAGE_KEY = process.env.TARO_APP_API_MODE === 'browser' ? 'ppcoffe.browser.theme' : 'ppcoffe.theme'
+const DEFAULT_MODE: ResolvedTheme = ['local', 'browser'].includes(process.env.TARO_APP_API_MODE || '') ? 'light' : 'dark'
 
 /** 与 themes.scss 中的 --bg 保持一致，用于小程序端设置页面背景 */
 export const THEME_BG: Record<ResolvedTheme, string> = {
-  dark: '#0d0f0e',
-  light: '#f2f4f2'
+  dark: '#151619',
+  light: '#f3f4f5'
 }
 
 /** TabBar 配色（原生 TabBar 不吃 CSS 变量，需用 API 同步） */
 const TABBAR_STYLE: Record<ResolvedTheme, Record<string, string>> = {
   dark: {
-    color: '#69726c',
-    selectedColor: '#7fd1c1',
-    backgroundColor: '#151817',
+    color: '#bec1c9',
+    selectedColor: '#efeff1',
+    backgroundColor: '#202124',
     borderStyle: 'black'
   },
   light: {
-    color: '#838d87',
-    selectedColor: '#0e8a78',
+    color: '#555861',
+    selectedColor: '#26272a',
     backgroundColor: '#ffffff',
     borderStyle: 'white'
   }
@@ -47,8 +47,8 @@ export const THEME_MODE_LABELS: Record<ThemeMode, string> = {
 }
 
 export const THEME_MODE_HINTS: Record<ThemeMode, string> = {
-  dark: '炭墨底 + 仪表荧光青',
-  light: '冷灰白纸感 + 深墨字',
+  dark: '炭灰底与银灰文字',
+  light: '雾白底与炭黑文字',
   auto: '随系统深浅色自动切换'
 }
 

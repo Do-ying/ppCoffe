@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react'
-import { View, Text, Input, Textarea, Image, Picker } from '@tarojs/components'
+import { View, Text, Input, Textarea, Image, Picker, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../services'
 import { ROAST_LEVEL_LABELS } from '../../../domain/types'
 import type { Bean, BeanKind } from '../../../domain/types'
-import { BEAN_PRESETS, type BeanPreset } from '../../../domain/beanPresets'
+import { BEAN_PRESETS, catalogNames, sameCatalogName, type BeanPreset } from '../../../domain/beanPresets'
 import { calendarDate } from '../../../domain/rest'
 import { useResolvedTheme } from '../../../store/useTheme'
 import { pickImages, type PickedImage } from '../../../platform/image'
 import { uploadCoverImage } from '../../../services/uploads'
 import BackBar from '../../../components/back-bar'
+import CatalogPicker, { optionsForNames } from './catalog'
 
 import './index.scss'
 
@@ -19,18 +20,8 @@ const ROASTS = ['light', 'medium', 'medium_dark', 'dark'] as const
 const DIGITS = '0123456789'.split('')
 const ALTITUDE_WHEELS = [DIGITS, DIGITS, DIGITS, DIGITS]
 
-const uniqueOptions = (values: (string | undefined)[]) => [...new Set(values.filter((value): value is string => !!value))]
-
-function SelectLink({ options, label = '选择', onSelect }: {
-  options: string[]; label?: string; onSelect: (index: number) => void
-}) {
-  if (!options.length) return null
-  return (
-    <Picker mode="selector" range={options} onChange={e => onSelect(Number(e.detail.value))}>
-      <Text className="bean-edit__picker signal">{label}</Text>
-    </Picker>
-  )
-}
+const ORIGIN_FIELDS = { country: '国家', region: '产区', farm: '庄园' } as const
+type CatalogField = keyof typeof ORIGIN_FIELDS | 'preset' | 'variety'
 
 const PROCESS_LABELS: Record<Bean['process'], string> = {
   washed: '水洗',
@@ -65,6 +56,7 @@ export default function BeanEditPage() {
   })
   const { data: library } = useQuery({ queryKey: ['beans'], queryFn: api.listBeans })
 
+  const [catalogField, setCatalogField] = useState<CatalogField>()
   const [name, setName] = useState('')
   const [roaster, setRoaster] = useState('')
   const [country, setCountry] = useState('')
@@ -77,6 +69,7 @@ export default function BeanEditPage() {
   const [roastDate, setRoastDate] = useState('')
   const [weight, setWeight] = useState('200')
   const [remaining, setRemaining] = useState<string | undefined>()
+  const [remainingEdited, setRemainingEdited] = useState(false)
   const [notes, setNotes] = useState('')
   /** 豆子类型：成品豆 / 生豆；旧数据为 undefined（待确认） */
   const [kind, setKind] = useState<BeanKind | undefined>(undefined)
@@ -90,11 +83,14 @@ export default function BeanEditPage() {
   const [loaded, setLoaded] = useState(false)
   const coverUrl = pickedCover?.path ?? (removeExistingCover ? null : existing?.imageUrl)
   const presets = [...(library?.items ?? []).filter(bean => bean.id !== id), ...BEAN_PRESETS]
-  const countryPresets = presets.filter(preset => preset.origin.country === country.trim())
-  const matchingPresets = countryPresets.filter(preset => !region.trim() || preset.origin.region === region.trim())
-  const countries = uniqueOptions(presets.map(preset => preset.origin.country))
-  const regions = uniqueOptions(countryPresets.map(preset => preset.origin.region))
-  const farms = uniqueOptions(matchingPresets.map(preset => preset.origin.farm))
+  const countryPresets = country.trim() ? presets.filter(preset => sameCatalogName(preset.origin.country, country)) : []
+  const matchingPresets = countryPresets.filter(preset => !region.trim() || sameCatalogName(preset.origin.region, region))
+  const originOptions = {
+    country: optionsForNames(presets.map(preset => preset.origin.country)),
+    region: optionsForNames(countryPresets.map(preset => preset.origin.region ?? '')),
+    farm: optionsForNames(matchingPresets.map(preset => preset.origin.farm ?? ''))
+  }
+  const originValues = { country, region, farm }
   const todayString = calendarDate(new Date())
 
   useEffect(() => {
@@ -138,15 +134,29 @@ export default function BeanEditPage() {
     setVariety(origin.variety ?? '')
   }
 
-  const applyPreset = (preset?: BeanPreset) => {
+  const applyPreset = async (preset?: BeanPreset) => {
     if (!preset) return
+    const previous = [country, region, farm, altitude, variety, process]
+    const next = [preset.origin.country, preset.origin.region, preset.origin.farm, preset.origin.altitudeMasl, preset.origin.variety, preset.process]
+    const changed = ['国家', '产区', '庄园', '海拔', '树种', '处理方式'].filter((_, i) =>
+      (i === 5 ? name.trim() || country.trim() : previous[i]) && String(previous[i] ?? '') !== String(next[i] ?? '')
+    )
+    if (changed.length) {
+      const { confirm } = await Taro.showModal({
+        title: '带入豆子资料',
+        content: `将更新${changed.join('、')}。豆子名称仍可手动调整。`,
+        confirmText: '带入'
+      })
+      if (!confirm) return
+    }
     if (!name.trim()) setName(preset.name)
     applyOrigin(preset.origin)
     setProcess(preset.process)
+    setCatalogField(undefined)
   }
 
   const changeCountry = (value: string) => {
-    if (country.trim() !== value.trim()) {
+    if (!sameCatalogName(country, value)) {
       setRegion('')
       setFarm('')
     }
@@ -154,7 +164,7 @@ export default function BeanEditPage() {
   }
 
   const changeRegion = (value: string) => {
-    if (region.trim() !== value.trim()) setFarm('')
+    if (!sameCatalogName(region, value)) setFarm('')
     setRegion(value)
   }
 
@@ -176,11 +186,12 @@ export default function BeanEditPage() {
     }
     const grams = Number(weight)
     const remainingGrams = Number(remaining ?? weight)
+    const countingStock = kind === 'purchased_roasted' && (!id || remainingEdited)
     if (!Number.isInteger(grams) || grams <= 0) {
       Taro.showToast({ title: '购入克数须为正整数', icon: 'none' })
       return
     }
-    if (kind === 'purchased_roasted' &&
+    if (countingStock &&
       (!Number.isInteger(remainingGrams) || remainingGrams < 0 || remainingGrams > grams)) {
       Taro.showToast({ title: '剩余克数须在 0 和购入克数之间', icon: 'none' })
       return
@@ -213,7 +224,7 @@ export default function BeanEditPage() {
       roastLevel: kind === 'green' ? undefined : roastLevel,
       roastDate: kind === 'green' ? null : roastDate || null,
       weightGrams: grams,
-      remainingGrams: kind === 'green' ? undefined : remainingGrams,
+      ...(countingStock && { remainingGrams }),
       purchaseCostCents: costCents,
       notes: notes.trim()
     }
@@ -251,6 +262,43 @@ export default function BeanEditPage() {
     )
   }
 
+  if (catalogField) {
+    const label = catalogField === 'preset' ? '豆子资料库' : catalogField === 'variety' ? '树种' : ORIGIN_FIELDS[catalogField]
+    const options = catalogField === 'preset' ? presets.map((preset, index) => ({
+      value: String(index),
+      names: [preset.name, [preset.origin.country, preset.origin.region, preset.origin.farm].filter(Boolean).join(' · '),
+        ...catalogNames(preset.origin.country), ...catalogNames(preset.origin.region ?? '')]
+    })) : catalogField === 'variety'
+      ? optionsForNames(presets.map(preset => preset.origin.variety ?? '').concat(['卡杜艾', '波旁', '瑰夏', '74158']))
+      : originOptions[catalogField]
+    const value = catalogField === 'preset' ? undefined : catalogField === 'variety' ? variety : originValues[catalogField]
+    return (
+      <View className={`page bean-edit ${themeClass}`}>
+        <CatalogPicker
+          key={catalogField}
+          label={label}
+          options={options}
+          value={value}
+          location={catalogField === 'region' ? (country || '尚未选择国家')
+            : catalogField === 'farm' ? [country, region].filter(Boolean).join(' › ') : undefined}
+          allowManual={catalogField !== 'preset'}
+          onCancel={() => setCatalogField(undefined)}
+          onConfirm={selection => {
+            if (catalogField === 'preset') {
+              void applyPreset(presets[Number(selection)])
+              return
+            }
+            if (catalogField === 'country') changeCountry(selection)
+            if (catalogField === 'region') changeRegion(selection)
+            if (catalogField === 'farm') setFarm(selection)
+            if (catalogField === 'variety') setVariety(selection)
+            setCatalogField(undefined)
+          }}
+        />
+      </View>
+    )
+  }
+
   return (
     <View className={`page bean-edit ${themeClass}`}>
       <BackBar fallback="/pages/bean/list/index" />
@@ -260,6 +308,79 @@ export default function BeanEditPage() {
       </View>
 
       <View className="page__body">
+        <View className="block">
+          <Text className="section-title">基本信息</Text>
+          <View className="form">
+            <View className="form__row">
+              <Text className="form__label">名称</Text>
+              <Input
+                className="form__input"
+                value={name}
+                placeholder="如 耶加雪菲 · 科契尔 水洗 G1"
+                onInput={e => setName(e.detail.value)}
+              />
+            </View>
+            <View className="form__row">
+              <Text className="form__label">烘焙商</Text>
+              <Input
+                className="form__input"
+                value={roaster}
+                placeholder="可选"
+                onInput={e => setRoaster(e.detail.value)}
+              />
+            </View>
+          </View>
+        </View>
+
+        <Button className="catalog-entry" onClick={() => setCatalogField('preset')}>从豆子资料库带入 <Text>›</Text></Button>
+
+        <View className="block">
+          <Text className="section-title">产地</Text>
+          <View className="form">
+            {(Object.keys(ORIGIN_FIELDS) as (keyof typeof ORIGIN_FIELDS)[]).map(field => (
+              <Button className="form__row catalog-field" key={field} onClick={() => setCatalogField(field)}>
+                <Text className="form__label">{ORIGIN_FIELDS[field]}</Text>
+                <Text className="catalog-field__value">{catalogNames(originValues[field])[0] || '选择或手动填写'}</Text>
+                <Text className="signal">›</Text>
+              </Button>
+            ))}
+          </View>
+        </View>
+
+        <View className="block">
+          <Text className="section-title">豆子属性</Text>
+          <View className="form">
+            <Button className="form__row catalog-field" onClick={() => setCatalogField('variety')}>
+              <Text className="form__label">树种</Text>
+              <Text className="catalog-field__value">{catalogNames(variety)[0] || '选择或手动填写'}</Text>
+              <Text className="signal">›</Text>
+            </Button>
+            <View className="form__row">
+              <Text className="form__label">处理方式</Text>
+              <Picker className="catalog-field__value" mode="selector" range={PROCESSES.map(value => PROCESS_LABELS[value])} onChange={e => setProcess(PROCESSES[Number(e.detail.value)])}>
+                <Text>{PROCESS_LABELS[process]} <Text className="signal">›</Text></Text>
+              </Picker>
+            </View>
+            <View className="form__row">
+              <Text className="form__label">海拔</Text>
+              <Input className="form__input" value={altitude} type="number" placeholder="米，可留空" onInput={e => setAltitude(e.detail.value)} />
+              <Picker
+                mode="multiSelector"
+                range={ALTITUDE_WHEELS}
+                value={(/^\d{1,4}$/.test(altitude) ? altitude.padStart(4, '0') : '1950').split('').map(Number)}
+                onChange={e => setAltitude(String(Number((e.detail.value as number[]).join(''))))}
+              >
+                <Text className="bean-edit__picker signal">滚轮选取</Text>
+              </Picker>
+            </View>
+          </View>
+          {kind !== 'green' && <View className="chips">
+            {ROASTS.map(r => <View key={r} className={roastLevel === r ? 'tag tag--active' : 'tag'} onClick={() => setRoastLevel(r)}>
+              {ROAST_LEVEL_LABELS[r]}
+            </View>)}
+          </View>}
+        </View>
+
         {/* 豆子类型：先选类型，再显示对应字段 */}
         <View className="block">
           <Text className="section-title">豆子类型</Text>
@@ -309,7 +430,7 @@ export default function BeanEditPage() {
                 <Input
                   className="form__input"
                   value={remaining ?? weight}
-                  onInput={e => setRemaining(e.detail.value)}
+                  onInput={e => { setRemainingEdited(true); setRemaining(e.detail.value) }}
                 />
               </View>
             )}
@@ -354,135 +475,6 @@ export default function BeanEditPage() {
         </View>
 
         <View className="block">
-          <Text className="section-title">基本信息</Text>
-          <View className="form">
-            <View className="form__row">
-              <Text className="form__label">名称</Text>
-              <Input
-                className="form__input"
-                value={name}
-                placeholder="如 耶加雪菲 · 科契尔 水洗 G1"
-                onInput={e => setName(e.detail.value)}
-              />
-              <SelectLink label="豆子预设" options={presets.map(preset => preset.name)} onSelect={index => applyPreset(presets[index])} />
-            </View>
-            <View className="form__row">
-              <Text className="form__label">烘焙商</Text>
-              <Input
-                className="form__input"
-                value={roaster}
-                placeholder="可选"
-                onInput={e => setRoaster(e.detail.value)}
-              />
-            </View>
-          </View>
-        </View>
-
-        <View className="block">
-          <Text className="section-title">产地</Text>
-          <View className="form">
-            <View className="form__row">
-              <Text className="form__label">国家</Text>
-              <Input
-                className="form__input"
-                value={country}
-                placeholder="如 埃塞俄比亚"
-                onInput={e => changeCountry(e.detail.value)}
-              />
-              <SelectLink options={countries} onSelect={index => changeCountry(countries[index])} />
-            </View>
-            <View className="form__row">
-              <Text className="form__label">产区</Text>
-              <Input
-                className="form__input"
-                value={region}
-                placeholder="如 Sidama"
-                onInput={e => changeRegion(e.detail.value)}
-              />
-              <SelectLink options={regions} onSelect={index => changeRegion(regions[index])} />
-            </View>
-            <View className="form__row">
-              <Text className="form__label">庄园</Text>
-              <Input
-                className="form__input"
-                value={farm}
-                placeholder="如 Kochere"
-                onInput={e => setFarm(e.detail.value)}
-              />
-              <SelectLink options={farms} onSelect={index => {
-                const matched = matchingPresets.find(preset => preset.origin.farm === farms[index])
-                if (matched) {
-                  applyOrigin(matched.origin)
-                  setProcess(matched.process)
-                }
-              }} />
-            </View>
-            <View className="form__row">
-              <Text className="form__label">海拔</Text>
-              <Input
-                className="form__input"
-                value={altitude}
-                type="number"
-                placeholder="如 1950（米）"
-                onInput={e => setAltitude(e.detail.value)}
-              />
-              <Picker
-                mode="multiSelector"
-                range={ALTITUDE_WHEELS}
-                value={(/^\d{1,4}$/.test(altitude) ? altitude.padStart(4, '0') : '1950').split('').map(Number)}
-                onChange={e => setAltitude(String(Number((e.detail.value as number[]).join(''))))}
-              >
-                <Text className="bean-edit__picker signal">滚轮选取</Text>
-              </Picker>
-            </View>
-            <View className="form__row">
-              <Text className="form__label">豆种</Text>
-              <Input
-                className="form__input"
-                value={variety}
-                placeholder="如 74158"
-                onInput={e => setVariety(e.detail.value)}
-              />
-            </View>
-          </View>
-        </View>
-
-        <View className="block">
-          <Text className="section-title">
-            {kind === 'green' ? '处理法' : '处理法 / 烘焙度'}
-          </Text>
-          <View className="chips">
-            {PROCESSES.map(p => (
-              <View
-                key={p}
-                className={process === p ? 'tag tag--active' : 'tag'}
-                onClick={() => setProcess(p)}
-              >
-                {PROCESS_LABELS[p]}
-              </View>
-            ))}
-          </View>
-          {kind !== 'green' && (
-            <View className="chips">
-              {ROASTS.map(r => (
-                <View
-                  key={r}
-                  className={roastLevel === r ? 'tag tag--active' : 'tag'}
-                  onClick={() => setRoastLevel(r)}
-                >
-                  {ROAST_LEVEL_LABELS[r]}
-                </View>
-              ))}
-            </View>
-          )}
-          {kind === 'green' && (
-            <Text className="param__hint mute">
-              生豆的烘焙度在每一炉烘焙时单独填写
-            </Text>
-          )}
-        </View>
-
-        <View className="block">
           <Text className="section-title">烘焙信息</Text>
           <View className="form">
             {kind !== 'green' && (
@@ -513,7 +505,7 @@ export default function BeanEditPage() {
 
         <View className="actions">
           <View className="btn btn--primary" onClick={saving ? undefined : save}>
-            {saving ? '保存中…' : '保存'}
+            {saving ? '保存中…' : '保存豆子'}
           </View>
         </View>
       </View>

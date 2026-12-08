@@ -1,3 +1,9 @@
+.bean-library .page__header,
+.bean-library .page__body {
+  max-width: 760PX;
+  margin-inline: auto;
+}
+
 .bean-library__header,
 .bean-library__heading,
 .bean-library__toolbar {
@@ -12,14 +18,14 @@
 }
 
 .bean-library__english {
-  font-family: 'Times New Roman', serif;
+  font-family: var(--font-serif);
   font-size: var(--fs-sm);
   color: var(--text-dim);
 }
 
 .bean-library__heading {
   flex-wrap: wrap;
-  white-space: nowrap;
+  gap: 2rpx var(--sp-2);
 }
 
 .bean-library__toolbar {
@@ -39,17 +45,23 @@
   padding: 0 var(--sp-2);
   color: var(--text);
   font-size: var(--fs-sm);
-  line-height: 76rpx;
-  border-radius: var(--r-md);
+  width: auto;
+  min-height: 44PX;
+  line-height: 1.25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-lg);
   background: var(--surface);
 }
 
 .bean-library .bean-library__add {
   flex: 0 0 auto;
   width: auto;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--signal);
+  padding-inline: var(--sp-3);
+  background: var(--signal);
+  color: var(--on-signal);
+  font-weight: 600;
 }
 
 .bean-library__add::after,
@@ -74,13 +86,12 @@
 
 .bean-library .bean-view-option--active {
   background: var(--surface);
-  color: var(--text);
+  color: var(--signal);
   font-weight: 600;
-  box-shadow: 0 0 0 1px var(--line);
 }
 
 .bean-list {
-  --bean-tint-opacity: 0.23;
+  --bean-tint-opacity: 0.17;
 
   display: flex;
   flex-direction: column;
@@ -88,24 +99,25 @@
 }
 
 .theme-dark .bean-list {
-  --bean-tint-opacity: 0.27;
+  --bean-tint-opacity: 0.20;
 }
 
 .bean-card {
   --bean-tint: rgba(var(--bean-tone), var(--bean-tint-opacity));
+  --bean-edge: rgba(var(--bean-tone), 0.37);
 
   padding: var(--sp-3);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--bean-edge);
   border-radius: 32rpx;
   background: linear-gradient(var(--bean-tint), var(--bean-tint)), var(--surface);
 }
 
-.bean-card--leaf { --bean-tone: 82, 148, 108; }
-.bean-card--blue { --bean-tone: 76, 143, 197; }
-.bean-card--gold { --bean-tone: 195, 154, 59; }
-.bean-card--plum { --bean-tone: 150, 111, 188; }
-.bean-card--rose { --bean-tone: 196, 105, 132; }
-.bean-card--copper { --bean-tone: 203, 125, 81; }
+.bean-card--stone { --bean-tone: 150, 146, 145; }
+.bean-card--blue { --bean-tone: 128, 144, 168; }
+.bean-card--sand { --bean-tone: 176, 162, 142; }
+.bean-card--plum { --bean-tone: 156, 146, 165; }
+.bean-card--rose { --bean-tone: 159, 143, 144; }
+.bean-card--taupe { --bean-tone: 157, 147, 139; }
 
 .bean-list--stacked {
   gap: 0;
@@ -116,11 +128,11 @@
 }
 
 .bean-list--stacked .bean-card:not(:last-child) {
-  padding-bottom: calc(var(--sp-3) + var(--sp-2));
+  padding-bottom: calc(var(--sp-3) + var(--sp-3));
 }
 
 .bean-list--stacked .bean-card + .bean-card {
-  margin-top: calc(-1 * var(--sp-2));
+  margin-top: calc(-1 * var(--sp-3));
 }
 
 .bean-card__header-line {
@@ -167,12 +179,21 @@
   min-width: 0;
   color: var(--text-dim);
   font-size: var(--fs-sm);
-  font-family: 'Times New Roman', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-family: var(--font-serif);
   overflow-wrap: anywhere;
 }
 
 .bean-card__type {
   flex-shrink: 0;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.bean-card__roast {
+  padding: 2rpx 10rpx;
+  border: 1px solid var(--bean-edge);
+  border-radius: var(--r-md);
+  color: var(--text);
 }
 
 .bean-card__fields {
@@ -202,7 +223,7 @@
   flex-shrink: 0;
   width: 96rpx;
   height: 96rpx;
-  border-radius: var(--r-md);
+  border-radius: var(--r-lg);
   background: var(--surface-2);
 }
 
@@ -210,8 +231,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  border: 1px solid var(--bean-edge);
   color: var(--text-dim);
+  background: transparent;
 }
+
+.bean-card__cover--empty .ico { color: inherit; }
 
 .bean-list--stacked .bean-card__cover {
   width: 72rpx;
@@ -226,8 +251,9 @@
 .bean-card__foot {
   justify-content: space-between;
   padding-top: var(--sp-1);
-  border-top: 1px solid var(--line);
-  color: var(--text-dim);
+  border-top: 1px solid var(--bean-edge);
+  color: var(--text);
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
 }
+.bean-card__price { font-weight: 650; }

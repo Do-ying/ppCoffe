@@ -1,12 +1,5 @@
 @import '../../../styles/parts.scss';
 
-.curve-page.theme-light {
-  --bg: #f5f8f6;
-  --line: #d6e2d9;
-  --surface-2: #e6eee8;
-  --signal: #126756;
-}
-
 .curve-page .list-sub {
   display: block;
   margin-top: 8rpx;
@@ -121,10 +114,6 @@
   padding: 0 var(--sp-1);
   border-radius: var(--r-md);
   font-size: var(--fs-sm);
-}
-
-.curve-page.theme-light .curve-actions .btn--primary {
-  color: #fff;
 }
 
 .curve-filter-label {

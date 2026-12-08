@@ -4,6 +4,7 @@
 
 风格与设计令牌一致：细线条、单色描边、无填充。
 - 首页：仪表盘弧线 + 指针
+- 器具：磨豆机料仓与底座
 - 记录：注水曲线
 - 豆库：咖啡豆
 - 曲线：坐标轴 + 上升折线
@@ -16,8 +17,8 @@ from PIL import Image, ImageDraw
 
 OUT_DIR = os.path.join(os.path.dirname(__file__), '..', 'src', 'assets', 'tabbar')
 SIZE = 81
-NORMAL = (105, 114, 108, 255)   # #69726C
-ACTIVE = (127, 209, 193, 255)    # #7FD1C1
+NORMAL = (130, 132, 141, 255)  # #82848D
+ACTIVE = (114, 117, 124, 255)  # #72757C
 W = 5
 
 
@@ -41,6 +42,15 @@ def draw_log(d, color):
     d.line(pts, fill=color, width=W, joint='curve')
 
 
+def draw_equipment(d, color):
+    """磨豆机：料仓、旋钮和底座"""
+    d.rounded_rectangle([27, 11, 54, 36], radius=4, outline=color, width=W)
+    d.line([29, 26, 52, 26], fill=color, width=W)
+    d.rounded_rectangle([20, 34, 61, 63], radius=5, outline=color, width=W)
+    d.ellipse([37, 44, 44, 51], outline=color, width=W)
+    d.line([15, 69, 66, 69], fill=color, width=W)
+
+
 def draw_bean(d, color):
     """豆库：咖啡豆（椭圆 + 中缝）"""
     d.ellipse([20, 14, 61, 67], outline=color, width=W)
@@ -57,6 +67,7 @@ def draw_curve(d, color):
 
 ICONS = {
     'home': draw_home,
+    'equipment': draw_equipment,
     'log': draw_log,
     'bean': draw_bean,
     'curve': draw_curve,

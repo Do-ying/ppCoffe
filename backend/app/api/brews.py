@@ -236,6 +236,7 @@ def create_brew():
         method=data["method"],
         equipment_ids=data.get("equipmentIds"),
         params=params,
+        stock_tracked=True,
         steps=steps,
         flavor=data.get("flavor") or {},
         notes=data.get("notes"),

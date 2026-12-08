@@ -3,10 +3,8 @@
  *
  * 两套配色，用 CSS 变量实现，切换只需换一组变量值。
  *
- * 深色（默认）：炭墨底 + 仪表荧光青，参照示波器 / 飞行仪表的质感
- * 浅色：冷灰白纸感 + 深墨字 + 压暗的信号青
- *   ——刻意不用米色/奶油底 + 陶土橙那一套（AI 生成感的典型配色），
- *     也不把深色主题简单反相，保持同一套「仪表」语言。
+ * 浅色使用雾白底、白色卡片和炭黑操作色，深色使用炭灰底与银灰操作色。
+ * 状态和图表使用低饱和的辅助色。
  *
  * 用法：
  *   H5   —— <html data-theme="light">
@@ -14,69 +12,73 @@
  */
 
 @mixin theme-dark {
-  --bg: #0d0f0e;
-  --surface: #151817;
-  --surface-2: #1c201e;
-  --surface-3: #242927;
-  --line: #2a302d;
-  --line-strong: #3a423e;
+  --bg: #151619;
+  --surface: #202124;
+  --surface-2: #292a2f;
+  --surface-3: #34353b;
+  --line: #383a40;
+  --line-strong: #53555e;
 
-  --text: #e8ede8;
-  --text-dim: #9ba59e;
-  --text-mute: #69726c;
+  --text: #f1f1f3;
+  --text-dim: #bec1c9;
+  --text-mute: #9a9da8;
 
-  --signal: #7fd1c1;
-  --signal-dim: #3d6d66;
-  --amber: #e9b44c;
-  --danger: #e0604e;
-  --ok: #8fcb6b;
+  --signal: #efeff1;
+  --signal-dim: #62656f;
+  --signal-soft: #303137;
+  --on-signal: #202124;
+  --amber: #dbc095;
+  --danger: #f0938a;
+  --ok: #a5b8d1;
 
-  --stage-preinfusion: #6c9bd1;
-  --stage-bloom: #7fd1c1;
-  --stage-extraction: #5fa8a0;
-  --stage-drawdown: #e9b44c;
+  --stage-preinfusion: #a5b8d1;
+  --stage-bloom: #c6b3d2;
+  --stage-extraction: #b3b5c1;
+  --stage-drawdown: #d6ba97;
 
-  --axis-1: #7fd1c1;
-  --axis-2: #e9b44c;
-  --axis-3: #6c9bd1;
-  --axis-4: #c98fd1;
-  --axis-5: #8fcb6b;
-  --axis-6: #d1a37f;
+  --axis-1: #c9ccd3;
+  --axis-2: #d6ba97;
+  --axis-3: #a5b8d1;
+  --axis-4: #c6b3d2;
+  --axis-5: #d0a4a3;
+  --axis-6: #a7adb9;
 
   --shadow: rgba(0, 0, 0, 0.45);
 }
 
 @mixin theme-light {
-  --bg: #f2f4f2;
+  --bg: #f3f4f5;
   --surface: #ffffff;
-  --surface-2: #ecefee;
-  --surface-3: #e3e7e4;
-  --line: #dde2de;
-  --line-strong: #c3cac5;
+  --surface-2: #eeeff0;
+  --surface-3: #e4e5e8;
+  --line: #dbdee2;
+  --line-strong: #c4c8cf;
 
-  --text: #171a18;
-  --text-dim: #55605a;
-  --text-mute: #838d87;
+  --text: #232427;
+  --text-dim: #555861;
+  --text-mute: #666974;
 
-  --signal: #0e8a78;
-  --signal-dim: #9fd8ce;
-  --amber: #a8710a;
+  --signal: #26272a;
+  --signal-dim: #b1b5bd;
+  --signal-soft: #e7e8ea;
+  --on-signal: #ffffff;
+  --amber: #735324;
   --danger: #c0392b;
-  --ok: #3f7f31;
+  --ok: #486783;
 
-  --stage-preinfusion: #3b6fa8;
-  --stage-bloom: #0e8a78;
-  --stage-extraction: #2a7f73;
-  --stage-drawdown: #a8710a;
+  --stage-preinfusion: #425c76;
+  --stage-bloom: #6f5d78;
+  --stage-extraction: #555861;
+  --stage-drawdown: #846138;
 
-  --axis-1: #0e8a78;
-  --axis-2: #a8710a;
-  --axis-3: #3b6fa8;
-  --axis-4: #8b4fa0;
-  --axis-5: #3f7f31;
-  --axis-6: #a8703f;
+  --axis-1: #50535a;
+  --axis-2: #846138;
+  --axis-3: #425c76;
+  --axis-4: #6f5d78;
+  --axis-5: #955e5d;
+  --axis-6: #6b7080;
 
-  --shadow: rgba(23, 26, 24, 0.12);
+  --shadow: rgba(35, 36, 39, 0.12);
 }
 
 /* 显式指定主题 */

@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import Date, Integer, JSON, String, Text
+from sqlalchemy import Date, Float, Integer, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..extensions import Base
@@ -47,6 +47,7 @@ class Bean(Base, TimestampMixin):
     roast_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True, index=True, comment="烘焙日期")
     weight_grams: Mapped[int] = mapped_column(Integer, default=0, nullable=False, comment="总重(g)")
     remaining_grams: Mapped[int] = mapped_column(Integer, default=0, nullable=False, comment="剩余量(g)")
+    stock_base_grams: Mapped[Optional[float]] = mapped_column(Float, nullable=True, comment="盘点时的余量加上已记账粉量(g)")
     tags: Mapped[Optional[List[str]]] = mapped_column(JSON, nullable=True, comment="标签")
     image_url: Mapped[Optional[str]] = mapped_column(String(512), nullable=True, comment="包装图 URL")
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True, comment="备注")
@@ -83,6 +84,8 @@ class Bean(Base, TimestampMixin):
         # 类型与采购成本：kind 为 None 表示旧数据待确认
         data["kind"] = self.kind
         data["purchaseCostCents"] = self.purchase_cost_cents
+        if self.stock_base_grams is not None:
+            data["stockBaseGrams"] = self.stock_base_grams
         if self.source_file_key:
             data["sourceFileKey"] = self.source_file_key
             # MinIO 私有桶的访问地址有时效，读取时按对象键重新生成，

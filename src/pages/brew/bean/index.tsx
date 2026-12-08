@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { View, Text } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery } from '@tanstack/react-query'
+import { openBrewSetup } from '../../../platform/brewFlow'
 import { api } from '../../../services'
 import { ROAST_LEVEL_LABELS } from '../../../domain/types'
+import { roastedStock } from '../../../domain/stock'
 import { useBrewDraft } from '../../../store/useBrewDraft'
 import { useResolvedTheme } from '../../../store/useTheme'
 import BackBar from '../../../components/back-bar'
@@ -21,12 +23,13 @@ import './index.scss'
 export default function BrewBeanPage() {
   const { themeClass } = useResolvedTheme()
   const router = Taro.useRouter()
-  const presetBeanId = router.params.beanId as string | undefined
-  const presetRoastBatchId = router.params.roastBatchId as string | undefined
-  const presetMethod = router.params.method
+  const [{ beanId: presetBeanId, roastBatchId: presetRoastBatchId, method: presetMethod }] = useState(() => ({ ...router.params }))
+  const advancing = useRef(false)
+  const committedBean = useRef<string>()
 
   const setBeanId = useBrewDraft(s => s.setBeanId)
   const setRoastBatchId = useBrewDraft(s => s.setRoastBatchId)
+  const reset = useBrewDraft(s => s.reset)
 
   const { data: beans } = useQuery({ queryKey: ['beans'], queryFn: api.listBeans })
 
@@ -51,6 +54,9 @@ export default function BrewBeanPage() {
     queryFn: () => api.beanRoasts(selectedBeanId),
     enabled: isGreen
   })
+  const { data: brews } = useQuery({
+    queryKey: ['beanBrews', selectedBeanId], queryFn: () => api.beanBrews(selectedBeanId), enabled: isGreen
+  })
 
   const beanRoasts = useMemo(
     () =>
@@ -62,11 +68,11 @@ export default function BrewBeanPage() {
 
   const pickBean = (id: string) => {
     setSelectedBeanId(id)
-    // 换豆子后原炉次不再适用
-    setSelectedRoastId('')
+    if (id !== selectedBeanId) setSelectedRoastId('')
   }
 
-  const next = () => {
+  const next = async () => {
+    if (advancing.current) return
     if (!bean) {
       Taro.showToast({ title: '请选择豆子', icon: 'none' })
       return
@@ -79,9 +85,16 @@ export default function BrewBeanPage() {
       Taro.showToast({ title: '生豆需选择烘焙炉次', icon: 'none' })
       return
     }
+    advancing.current = true
+    if (committedBean.current !== bean.id) reset()
+    committedBean.current = bean.id
     setBeanId(bean.id)
     setRoastBatchId(isGreen ? selectedRoastId : undefined)
-    Taro.navigateTo({ url: `/pages/brew/method/index${presetMethod ? `?method=${encodeURIComponent(presetMethod)}` : ''}` })
+    try {
+      await openBrewSetup(presetMethod)
+    } finally {
+      advancing.current = false
+    }
   }
 
   return (
@@ -147,6 +160,7 @@ export default function BrewBeanPage() {
                         {r.roastLevel && `${ROAST_LEVEL_LABELS[r.roastLevel]} · `}
                         {r.roaster} · 投豆 {r.greenGrams}g → 出豆 {r.outGrams}g
                       </Text>
+                      {brews && <Text className="mute list-row__sub">熟豆剩余 {roastedStock(r, brews.items)} g</Text>}
                     </View>
                     <View className="list-row__side">
                       {selectedRoastId === r.id && (
@@ -166,7 +180,7 @@ export default function BrewBeanPage() {
 
         <View className="actions">
           <View className="btn btn--primary" onClick={next}>
-            下一步 · 选择方式
+            {presetMethod ? '下一步' : '下一步 · 选择方式'}
           </View>
         </View>
       </View>

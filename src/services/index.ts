@@ -5,6 +5,7 @@ import type {
   BrewRecord,
   Equipment,
   FlavorDefect,
+  Recipe,
   RestEvent,
   RestEventType,
   RoastBatch,
@@ -25,11 +26,12 @@ import { mockTransport } from '../mock/db'
  *   cloud —— WorkBuddy 云服务（云数据库），数据真正持久化
  */
 
-const API_MODE = (process.env.TARO_APP_API_MODE || 'mock') as 'mock' | 'real' | 'cloud' | 'local'
+const API_MODE = (process.env.TARO_APP_API_MODE || 'mock') as 'mock' | 'real' | 'cloud' | 'local' | 'browser'
 
 export const isMockMode = API_MODE === 'mock'
 export const isCloudMode = API_MODE === 'cloud'
 export const isLocalMode = API_MODE === 'local'
+export const isBrowserMode = API_MODE === 'browser'
 
 /**
  * 云服务传输层按需加载。
@@ -52,7 +54,10 @@ const lazyLocalTransport: Transport = {
 }
 
 export const client: HttpClient = createClient(
-  isLocalMode ? lazyLocalTransport : isCloudMode ? lazyCloudTransport : isMockMode ? mockTransport : realTransport
+  isBrowserMode ? { async request<T>(options: RequestOptions) {
+    const { browserTransport } = await import('./browser')
+    return browserTransport.request<T>(options)
+  } } : isLocalMode ? lazyLocalTransport : isCloudMode ? lazyCloudTransport : isMockMode ? mockTransport : realTransport
 )
 
 export interface BeanList {
@@ -167,6 +172,23 @@ export const api = {
     steps?: { atSecond: number; toGrams: number; label?: string; stage?: string }[]
   }) => client.post<DerivedCurve>('/brews/derive-curve', data),
   getDiagnosis: (id: string) => client.get<Diagnosis>(`/brews/${id}/diagnosis`),
+
+  async listRecipes(method: string) {
+    const items: Recipe[] = []
+    let cursor: string | null | undefined
+    do {
+      const page = await client.get<{ items: Recipe[]; pagination?: { nextCursor?: string | null } }>(
+        '/recipes', { method, limit: 100, cursor: cursor ?? undefined }
+      )
+      items.push(...page.items)
+      cursor = page.pagination?.nextCursor
+    } while (cursor)
+    return { items }
+  },
+  getRecipe: (id: string) => client.get<Recipe>(`/recipes/${encodeURIComponent(id)}`),
+  createRecipe: (data: Omit<Recipe, 'id' | 'createdAt'>) => client.post<Recipe>('/recipes', data),
+  updateRecipe: (id: string, data: Partial<Recipe>) => client.patch<Recipe>(`/recipes/${encodeURIComponent(id)}`, data),
+  deleteRecipe: (id: string) => client.del<{ ok: boolean }>(`/recipes/${encodeURIComponent(id)}`),
 
   /* 烘豆 */
   listRoasts: () => client.get<RoastList>('/roasts'),

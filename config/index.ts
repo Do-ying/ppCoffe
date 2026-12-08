@@ -48,7 +48,7 @@ export default defineConfig<'vite'>(async merge => {
       },
     },
     h5: {
-      publicPath: '/',
+      publicPath: process.env.TARO_APP_API_MODE === 'browser' ? '/pocket/' : '/',
       staticDirectory: 'static',
 
       miniCssExtractPluginOption: {

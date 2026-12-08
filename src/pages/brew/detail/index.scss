@@ -68,3 +68,20 @@
   width: 100%;
   height: 100%;
 }
+
+.brew-info { margin-top: 14rpx; padding: 0; overflow: hidden; }
+.brew-info .data-row { align-items: center; min-height: 90rpx; padding: 16rpx 24rpx; }
+.brew-info .data-row + .data-row { border-top: 1px solid var(--line); }
+.brew-date-toggle {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--signal);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.brew-date-toggle::after { border: 0; }
+.brew-date-toggle--open { background: var(--signal-soft); }
+.brew-detail-params { margin-top: 26rpx; }

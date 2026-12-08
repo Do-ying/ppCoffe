@@ -34,11 +34,13 @@ export default function PeakWindowEditor({ beanId, onSaved }: { beanId?: string;
     <View className="peak-editor">
       {beanId && (
         <View className="peak-editor__modes">
-          <Button className={custom ? '' : 'peak-editor__active'} onClick={() => setCustom(false)}>
-            沿用默认 · 第 {defaultWindow.startDay}–{defaultWindow.endDay} 天
+          <Button className={custom ? '' : 'peak-editor__active'} aria-pressed={!custom} onClick={() => setCustom(false)}>
+            <View><Text>沿用默认</Text><Text className="peak-editor__mode-detail">Use Default · 第 {defaultWindow.startDay}–{defaultWindow.endDay} 天</Text></View>
+            <Text className="peak-editor__choice">{custom ? '○' : '✓'}</Text>
           </Button>
-          <Button className={custom ? 'peak-editor__active' : ''} onClick={() => setCustom(true)}>
-            此豆单独设置
+          <Button className={custom ? 'peak-editor__active' : ''} aria-pressed={custom} onClick={() => setCustom(true)}>
+            <View><Text>此豆单独设置</Text><Text className="peak-editor__mode-detail">Custom for This Lot</Text></View>
+            <Text className="peak-editor__choice">{custom ? '✓' : '○'}</Text>
           </Button>
         </View>
       )}

@@ -113,7 +113,7 @@
 .filter-chip--active {
   border-color: var(--signal);
   color: var(--signal);
-  background: rgba(127, 209, 193, 0.08);
+  background: var(--signal-soft);
 }
 
 /* ---------- 表单（多页共用） ---------- */

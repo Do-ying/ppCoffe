@@ -1,6 +1,6 @@
 import Taro from '@tarojs/taro'
 import type { BrewImage } from '../domain/types'
-import { api, isCloudMode, isLocalMode, isMockMode } from './index'
+import { api, isBrowserMode, isCloudMode, isLocalMode, isMockMode } from './index'
 import { compressImageToDataUri, guessExtension, pickImages, readImageAsDataUri } from '../platform/image'
 
 /**
@@ -33,7 +33,7 @@ export async function uploadBrewImage(filePath: string, sizeBytes = 0): Promise<
     return api.createUpload({ filename, dataUri, sizeBytes })
   }
 
-  if (isCloudMode || isLocalMode) {
+  if (isCloudMode || isLocalMode || isBrowserMode) {
     const dataUri = isLocalMode && filePath.startsWith('data:image/jpeg;base64,')
       ? filePath : await compressImageToDataUri(filePath)
     return api.createUpload({ filename, dataUri, sizeBytes })
@@ -92,7 +92,7 @@ export async function uploadCoverImage(
 ): Promise<{ objectKey: string; url: string }> {
   const dataUri = isLocalMode && filePath.startsWith('data:image/jpeg;base64,')
     ? filePath
-    : isCloudMode || isLocalMode
+    : isCloudMode || isLocalMode || isBrowserMode
       ? await compressImageToDataUri(filePath)
       : await readImageAsDataUri(filePath)
   const format = /^data:image\/(jpeg|png|webp|gif);base64,/.exec(dataUri)?.[1]

@@ -20,6 +20,7 @@ from ..models.roast import RoastBatch
 from ..schemas import BeanCreateSchema, BeanUpdateSchema
 from ..security import current_user, ensure_owner
 from ..services import cache
+from ..services.stock import purchased_used_grams
 from ..services.validation import lock_bean_for_stock, used_green_grams
 from .helpers import page_size, paginate, parse_date, parse_sort, parse_with, scope
 
@@ -217,6 +218,8 @@ def create_bean():
     if "weightGrams" not in data:
         raise ValidationFailed("请输入购入克数", field="weightGrams")
     _apply_fields(bean, data)
+    if bean.kind == "purchased_roasted" and "remainingGrams" not in data:
+        bean.remaining_grams = bean.weight_grams
     _validate_bean_quantity(bean, data)
     _validate_source_file_key(data)
     db.session.add(bean)
@@ -241,6 +244,8 @@ def update_bean(bean_id: str):
     _validate_bean_kind(bean, data)
     _validate_source_file_key(data)
     _apply_fields(bean, data)
+    if bean.kind == "purchased_roasted" and "remainingGrams" in data:
+        bean.stock_base_grams = bean.remaining_grams + purchased_used_grams(bean)
     _validate_bean_quantity(bean, data)
     db.session.commit()
     cache.invalidate("stats")

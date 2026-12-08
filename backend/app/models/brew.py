@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..extensions import Base
@@ -40,6 +40,7 @@ class BrewRecord(Base, TimestampMixin):
         JSON, nullable=True, comment="使用的器具 id 列表"
     )
     params: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True, comment="冲煮参数")
+    stock_tracked: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True, comment="计入成品豆库存")
     steps: Mapped[Optional[List[Dict[str, Any]]]] = mapped_column(
         JSON, nullable=True, comment="分段注水计划"
     )
@@ -75,6 +76,8 @@ class BrewRecord(Base, TimestampMixin):
         }
         if self.roast_batch_id:
             data["roastBatchId"] = self.roast_batch_id
+        if self.stock_tracked:
+            data["stockTracked"] = True
         if self.equipment_ids:
             data["equipmentIds"] = self.equipment_ids
         if self.review:

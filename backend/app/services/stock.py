@@ -15,9 +15,12 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP
+from math import isfinite
 from typing import Any, Dict, List, Optional
 
+from ..extensions import db
 from ..models.bean import Bean
+from ..models.brew import BrewRecord
 from ..models.roast import RoastBatch
 
 __all__ = [
@@ -104,11 +107,20 @@ def green_stock_summary(
     }
 
 
+def purchased_used_grams(bean: Bean) -> float:
+    rows = db.session.query(BrewRecord.params).filter(
+        BrewRecord.bean_id == bean.id,
+        BrewRecord.user_id == bean.user_id,
+        BrewRecord.stock_tracked.is_(True),
+    ).all()
+    doses = ((params or {}).get("doseGrams") for (params,) in rows)
+    return sum(grams for grams in doses if isinstance(grams, (int, float)) and isfinite(grams) and grams > 0)
+
+
 def summarize_bean_stock(bean: Bean, roasts: List[RoastBatch]) -> Dict[str, Any]:
     """豆子的库存与成本汇总（两种豆子统一口径）。
 
-    成品豆沿用现有「剩余量录入」方式：``remainingGrams`` 取豆子上的录入值。
-    生豆按炉次汇总计算。
+    成品豆从盘点基准减去已记账的冲煮粉量，生豆按炉次汇总投豆量。
     """
     summary: Dict[str, Any] = {
         "costPerGram": bean_cost_per_gram(bean),
@@ -118,4 +130,7 @@ def summarize_bean_stock(bean: Bean, roasts: List[RoastBatch]) -> Dict[str, Any]
     }
     if bean.kind == "green":
         summary.update(green_stock_summary(bean, roasts))
+    elif bean.kind == "purchased_roasted":
+        base = bean.stock_base_grams if bean.stock_base_grams is not None else (bean.remaining_grams or 0)
+        summary["remainingGrams"] = max(0, round(base - purchased_used_grams(bean), 2))
     return summary

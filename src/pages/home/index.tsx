@@ -1,23 +1,22 @@
-import { View, Text } from '@tarojs/components'
+import { useState } from 'react'
+import { Button, View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../services'
 import { openSavedBrewFromHome } from '../../platform/navigation'
-import { BREW_METHODS } from '../../domain/methods'
-import { restStageInfo } from '../../domain/rest'
+import { BREW_METHODS, BREW_METHOD_CHOICES, METHOD_MAP, POUR_OVER } from '../../domain/methods'
+import { calendarDate } from '../../domain/rest'
 
 import './index.scss'
 import { useResolvedTheme } from '../../store/useTheme'
 import { useQuickMethods } from '../../store/useQuickMethods'
 import { usePeakWindows } from '../../store/usePeakWindows'
 import Icon, { type IconName } from '../../components/icon'
+import PeakWindowSummary from '../../components/peak-window/summary'
 
 /** 冲煮方式 → 器具图标（计划书第六节：方式名称前放对应的器具小图标） */
 const METHOD_ICON: Record<string, IconName> = {
-  pour_over_v60: 'cup',
-  pour_over_kalita: 'cup',
-  pour_over_origami: 'cup',
-  chemex: 'cup',
+  [POUR_OVER]: 'cup',
   french_press: 'tool',
   siphon: 'flame',
   moka: 'tool',
@@ -27,19 +26,15 @@ const METHOD_ICON: Record<string, IconName> = {
   cold_brew: 'cup'
 }
 
-const RESTING_LABEL: Record<string, string> = {
-  resting: '养豆中',
-  peak: '赏味期',
-  fading: '风味衰减'
-}
-
 const METHOD_ENGLISH: Record<string, string> = {
+  [POUR_OVER]: 'Pour over',
   french_press: 'French press', siphon: 'Siphon', moka: 'Moka pot', espresso: 'Espresso',
   aeropress: 'AeroPress', cold_brew: 'Cold brew'
 }
 
 export default function HomePage() {
   useDidShow(openSavedBrewFromHome)
+  const [openPeak, setOpenPeak] = useState<string>()
   const { themeClass } = useResolvedTheme()
   const { data: summary } = useQuery({ queryKey: ['summary'], queryFn: api.statsSummary })
   const { data: beans } = useQuery({ queryKey: ['beans'], queryFn: api.listBeans })
@@ -49,11 +44,17 @@ export default function HomePage() {
   const quickMethodIds = useQuickMethods(s => s.methodIds)
   const defaultWindow = usePeakWindows(s => s.defaultWindow)
   const beanWindows = usePeakWindows(s => s.beanWindows)
-  const quickMethods = BREW_METHODS.filter(method => quickMethodIds.includes(method.id))
+  const quickMethods = BREW_METHOD_CHOICES.filter(method => quickMethodIds.includes(method.id))
 
   const go = (url: string) => Taro.navigateTo({ url })
 
   const recent = brews?.items ?? []
+  const resting = [
+    ...(summary?.restingBeans ?? []),
+    ...(beans?.items ?? []).filter(b => b.kind === 'purchased_roasted' && !b.roastDate).map(b => ({
+      beanId: b.id, name: b.name, roastDate: null, roastBatchId: undefined, batchNo: undefined
+    }))
+  ]
   const openRecords = () => go('/pages/brew/list/index')
 
   return (
@@ -69,73 +70,59 @@ export default function HomePage() {
               <Text className="dim home-sub">把风味做成可比较的数据</Text>
             </View>
           </View>
-          <View className="home-settings" onClick={() => go('/pages/settings/index')}><Text>设置</Text></View>
+          <Button className="home-settings" onClick={() => go('/pages/settings/index')}>设置</Button>
         </View>
       </View>
 
       <View className="page__body">
         {/* 统计 */}
         <View className="stat-row">
-          <View className="stat" onClick={openRecords}>
+          <Button className="stat" onClick={openRecords}>
             <View className="stat__label">
               <Icon name="cup" size={24} />
               <Text className="eyebrow">本周冲煮</Text>
             </View>
             <Text className="stat__value mono">{summary?.week.brewCount ?? 0}</Text>
             <Text className="stat__unit">杯</Text>
-          </View>
-          <View className="stat" onClick={() => Taro.switchTab({ url: '/pages/equipment/list/index' })}>
+          </Button>
+          <Button className="stat" onClick={() => Taro.switchTab({ url: '/pages/equipment/list/index' })}>
             <View className="stat__label">
               <Icon name="tool" size={24} />
               <Text className="eyebrow">器具</Text>
             </View>
             <Text className="stat__value mono">{equipment?.items.length ?? 0}</Text>
             <Text className="stat__unit">件</Text>
-          </View>
-          <View className="stat" onClick={() => Taro.switchTab({ url: '/pages/bean/list/index' })}>
+          </Button>
+          <Button className="stat" onClick={() => Taro.switchTab({ url: '/pages/bean/list/index' })}>
             <View className="stat__label">
               <Icon name="bean" size={24} />
               <Text className="eyebrow">豆仓</Text>
             </View>
             <Text className="stat__value mono">{beans?.items.length ?? 0}</Text>
             <Text className="stat__unit">支</Text>
-          </View>
+          </Button>
         </View>
 
         {/* 养豆提醒 */}
         <View className="block">
           <View className="section-title-row"><Text className="section-title">养豆状态</Text><Text className="home-english">Resting</Text></View>
-          {!!summary?.restingBeans?.length ? (
-            <View className="panel panel--flush">
-              {summary.restingBeans.map((b, i) => {
-                const { stage, days } = restStageInfo(b.roastDate, undefined, beanWindows[b.beanId] ?? defaultWindow)
-                return (
-                  <View
-                    key={b.roastBatchId ?? b.beanId}
-                    className={i > 0 ? 'list-row list-row--bordered' : 'list-row'}
-                    onClick={() => go(`/pages/bean/detail/index?id=${b.beanId}`)}
-                  >
-                    <View className="list-row__main">
-                      <Text className="list-row__title">{b.name}</Text>
-                      <Text className="mute list-row__sub">
-                        {b.batchNo && `${b.batchNo} · `}烘焙 {b.roastDate}
-                      </Text>
-                    </View>
-                    <View className="list-row__side">
-                      <Text className="mono list-row__meta">{days ?? b.daysSinceRoast} 天</Text>
-                      <Text
-                        className={
-                          stage === 'peak' ? 'signal' : stage === 'resting' ? 'warn' : 'danger'
-                        }
-                      >
-                        {RESTING_LABEL[stage] ?? RESTING_LABEL[b.stage]}
-                      </Text>
-                    </View>
-                  </View>
-                )
-              })}
-            </View>
-          ) : <View className="home-rest-empty dim">暂无养豆记录</View>}
+          {resting.length ? resting.map(bean => {
+            const key = bean.roastBatchId ?? bean.beanId
+            const batchQuery = bean.roastBatchId ? `&roastBatchId=${encodeURIComponent(bean.roastBatchId)}` : ''
+            return (
+              <PeakWindowSummary
+                key={key}
+                name={bean.name}
+                batchNo={bean.batchNo}
+                date={bean.roastDate}
+                window={beanWindows[bean.beanId] ?? defaultWindow}
+                expanded={openPeak === key}
+                onToggle={() => setOpenPeak(current => current === key ? undefined : key)}
+                onDetails={() => go(`/pages/bean/detail/index?id=${encodeURIComponent(bean.beanId)}${batchQuery}`)}
+                onBrew={() => go(`/pages/brew/bean/index?beanId=${encodeURIComponent(bean.beanId)}${batchQuery}`)}
+              />
+            )
+          }) : <View className="home-rest-empty dim">暂无养豆记录</View>}
         </View>
 
         {/* 快速记录 */}
@@ -145,32 +132,31 @@ export default function HomePage() {
               <Text className="section-title">快速记录</Text>
               <Text className="home-english">Quick log</Text>
             </View>
-            <Text className="home-all signal" onClick={() => go('/pages/brew/bean/index')}>
+            <Button className="home-all" onClick={() => go('/pages/brew/method/index?from=home')}>
               全部方式
-            </Text>
+              <View className="home-chevron" ariaHidden />
+            </Button>
           </View>
           {quickMethods.length ? (
             <View className="quick-grid">
               {quickMethods.map(m => {
-                const [name, variant] = m.name.split(' · ')
-                const english = variant ?? METHOD_ENGLISH[m.id]
+                const english = METHOD_ENGLISH[m.id]
+                const ratio = METHOD_MAP[m.id]?.params.ratio?.target
                 return (
-                  <View
+                  <Button
                     key={m.id}
-                    className="quick-item"
+                    className={m.id === POUR_OVER ? 'quick-item quick-item--pour' : 'quick-item'}
                     onClick={() => go(`/pages/brew/bean/index?method=${m.id}`)}
                   >
                     <View className="quick-item__label">
                       <View className="quick-item__icon"><Icon name={METHOD_ICON[m.id] ?? 'cup'} size={24} /></View>
                       <View className="quick-item__text">
-                        <Text className="quick-item__name">{name}</Text>
+                        <Text className="quick-item__name">{m.name}</Text>
                         {english && <Text className="quick-item__variant">{english}</Text>}
                       </View>
                     </View>
-                    <Text className="quick-item__hint">
-                      {m.params.ratio?.target ? `1:${m.params.ratio.target}` : m.grindHint.slice(0, 4)}
-                    </Text>
-                  </View>
+                    {ratio ? <Text className="quick-item__hint">1:{ratio}</Text> : <View className="home-chevron" ariaHidden />}
+                  </Button>
                 )
               })}
             </View>
@@ -188,9 +174,10 @@ export default function HomePage() {
         <View className="block">
           <View className="block__head">
             <View className="section-title-row" onClick={openRecords}><Text className="section-title">记录</Text><Text className="home-english">Brew log</Text></View>
-            <Text className="home-all signal" onClick={openRecords}>
-              全部记录 ›
-            </Text>
+            <Button className="home-all" onClick={openRecords}>
+              全部记录
+              <View className="home-chevron" ariaHidden />
+            </Button>
           </View>
           {recent.length ? (
             <View className="panel panel--flush">
@@ -207,7 +194,7 @@ export default function HomePage() {
                       <Text className="list-row__title">{bean?.name ?? '未知豆子'}</Text>
                       <Text className="mute list-row__sub">
                         {method?.name} · {b.params.doseGrams}g / {b.params.waterGrams}g ·{' '}
-                        {b.params.brewSeconds}s
+                        {b.params.brewSeconds}s · {calendarDate(new Date(b.brewDate))}
                       </Text>
                     </View>
                     <View className="list-row__side">

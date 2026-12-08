@@ -326,6 +326,18 @@ export const METHOD_MAP: Record<string, BrewMethod> = BREW_METHODS.reduce(
   {} as Record<string, BrewMethod>
 )
 
+export const POUR_OVER = 'pour_over'
+export const POUR_OVER_METHODS = BREW_METHODS.filter(method => method.id.startsWith('pour_over_') || method.id === 'chemex')
+
+export function isPourOverMethod(id: string) {
+  return POUR_OVER_METHODS.some(method => method.id === id)
+}
+
+export const BREW_METHOD_CHOICES = [
+  { id: POUR_OVER, name: '手冲' },
+  ...BREW_METHODS.filter(method => !isPourOverMethod(method.id))
+]
+
 /** 按 id 或别名查找方式；找不到返回 undefined */
 export function findMethod(idOrAlias: string): BrewMethod | undefined {
   const key = idOrAlias.trim().toLowerCase()

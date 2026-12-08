@@ -22,6 +22,7 @@ async function request<T>(options: RequestOptions): Promise<T> {
     const { snapshot, imageDirectory } = await store.load()
     fileUrlPrefix = Capacitor.convertFileSrc(imageDirectory)
     current = JSON.parse(snapshot) as CoffeeData
+    current.recipes ??= []
   }
 
   const write = options.method !== undefined && options.method !== 'GET'

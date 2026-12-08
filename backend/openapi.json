@@ -6750,7 +6750,11 @@
             "type": "integer"
           },
           "remainingGrams": {
-            "type": "integer"
+            "type": "number",
+            "nullable": true
+          },
+          "stockBaseGrams": {
+            "type": "number"
           },
           "tags": {
             "type": "array",
@@ -6970,6 +6974,19 @@
               "extraction",
               "drawdown"
             ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "bloom",
+              "circle",
+              "center",
+              "wait",
+              "drawdown"
+            ]
+          },
+          "instruction": {
+            "type": "string"
           }
         },
         "required": [
@@ -7113,6 +7130,9 @@
           "roastBatchId": {
             "type": "string",
             "nullable": true
+          },
+          "stockTracked": {
+            "type": "boolean"
           },
           "method": {
             "type": "string"

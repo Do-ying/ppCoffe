@@ -53,3 +53,83 @@
   flex: 1;
   min-width: 0;
 }
+
+.bean-edit .form { border-radius: 28rpx; }
+.bean-edit button::after { border: 0; }
+.catalog-entry, .catalog-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 88rpx;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.catalog-entry {
+  width: 100%;
+  padding: 18rpx 22rpx;
+  margin: 18rpx 0 0;
+  color: var(--signal);
+  border: 1px solid var(--signal-dim);
+  border-radius: 18rpx;
+  background: var(--signal-soft);
+  font-weight: 650;
+}
+.catalog-field {
+  width: 100%;
+  margin: 0;
+  padding: 16rpx 0;
+  gap: 14rpx;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+.catalog-field__value { flex: 1; color: var(--text); text-align: right; }
+.catalog-back {
+  margin: 0 0 20rpx;
+  padding: 0;
+  min-height: 76rpx;
+  background: transparent;
+  color: var(--signal);
+  text-align: left;
+  font-size: var(--fs-sm);
+}
+.catalog-location {
+  display: inline-block;
+  margin: 8rpx 0 22rpx;
+  padding: 10rpx 18rpx;
+  border-radius: 999px;
+  background: var(--signal-soft);
+  color: var(--signal);
+}
+.catalog-picker .catalog-search {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 22rpx;
+  border: 1px solid var(--signal-dim);
+  background: var(--surface);
+  border-radius: 20rpx;
+}
+.catalog-search__hint { display: block; margin: 12rpx 0 22rpx; color: var(--text-dim); font-size: var(--fs-xs); }
+.catalog-results { display: grid; gap: 12rpx; }
+.catalog-result {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 100rpx;
+  margin: 0;
+  padding: 20rpx;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 22rpx;
+  line-height: 1.5;
+}
+.catalog-result--chosen { background: var(--signal-soft); border-color: var(--signal-dim); }
+.catalog-result__name, .catalog-result__english { display: block; }
+.catalog-result__name { font-weight: 650; }
+.catalog-result__english { font-family: 'Times New Roman', serif; font-size: var(--fs-sm); color: var(--text-dim); }
+.catalog-check { color: var(--signal); margin-left: 18rpx; }
+.catalog-manual { margin-top: 18rpx; }
+.catalog-picker .btn { width: 100%; }

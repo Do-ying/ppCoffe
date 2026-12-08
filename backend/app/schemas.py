@@ -106,6 +106,7 @@ class BrewParamsSchema(BaseSchema):
     preinfusionSeconds = fields.Integer(
         required=False, validate=validate.Range(min=0, max=600), allow_none=True
     )
+    pressureBar = fields.Float(required=False, validate=validate.Range(min=0))
     ratio = fields.Float(required=False, validate=validate.Range(min=0, max=100))
     waterTds = fields.Integer(required=False, allow_none=True)
     waterHardness = fields.Integer(required=False, allow_none=True)
@@ -118,6 +119,8 @@ class BrewStepSchema(BaseSchema):
     stage = fields.String(
         required=False, validate=validate.OneOf(["preinfusion", "bloom", "extraction", "drawdown"])
     )
+    action = fields.String(required=False, validate=validate.OneOf(["bloom", "circle", "center", "wait", "drawdown"]))
+    instruction = fields.String(required=False, validate=validate.Length(max=200))
 
 
 class BrewCurveSchema(BaseSchema):

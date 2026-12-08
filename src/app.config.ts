@@ -5,6 +5,10 @@ export default defineAppConfig({
     'pages/bean/list/index',
     'pages/brew/bean/index',
     'pages/brew/method/index',
+    'pages/brew/equipment/index',
+    'pages/brew/recipe/index',
+    'pages/brew/recipe-edit/index',
+    'pages/brew/timer/index',
     'pages/brew/params/index',
     'pages/brew/flavor/index',
     'pages/brew/detail/index',
@@ -20,15 +24,15 @@ export default defineAppConfig({
   ],
   window: {
     backgroundTextStyle: 'dark',
-    navigationBarBackgroundColor: '#0D0F0E',
+    navigationBarBackgroundColor: '#151619',
     navigationBarTitleText: 'ppCoffe',
     navigationBarTextStyle: 'white',
-    backgroundColor: '#0D0F0E'
+    backgroundColor: '#151619'
   },
   tabBar: {
-    color: '#69726C',
-    selectedColor: '#7FD1C1',
-    backgroundColor: '#151817',
+    color: '#BEC1C9',
+    selectedColor: '#EFEFF1',
+    backgroundColor: '#202124',
     borderStyle: 'black',
     list: [
       {

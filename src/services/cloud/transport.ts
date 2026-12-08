@@ -1,4 +1,5 @@
 import { createWorkBuddyCloud } from '@tencent-ai/workbuddy-cloud-sdk'
+import Taro from '@tarojs/taro'
 
 import type {
   Bean,
@@ -18,9 +19,11 @@ import { FLAVOR_CATEGORIES, FLAVOR_DEFECTS } from '../../domain/flavor'
 import { generatePlanCurve } from '../../domain/curve/generate'
 import { paginateBrews } from '../../domain/brewPagination'
 import { restStageInfo } from '../../domain/rest'
+import { purchasedGramsUsed, purchasedStock } from '../../domain/stock'
 import { diagnose } from '../../domain/diagnosis'
 import { ApiRequestError, type RequestOptions, type Transport } from '../http'
 import { CLOUD_CONFIG } from './config'
+import { recipeRequest } from '../recipeData'
 
 /**
  * 云服务传输层
@@ -222,6 +225,18 @@ function enrichBean(bean: Bean, roasts: RoastBatch[], coverUrls: Map<string, str
   }
 }
 
+async function purchasedBrews(beanIds: string[]): Promise<BrewRecord[]> {
+  if (!beanIds.length) return []
+  const brews: BrewRecord[] = []
+  const pageSize = 100
+  for (let offset = 0; ; offset += pageSize) {
+    const rows = await run<Row[]>(db.from(TABLE.brews).select('id,bean_id,payload')
+      .in('bean_id', beanIds).order('id').range(offset, offset + pageSize - 1)) ?? []
+    brews.push(...rows.map(rowToBrew).filter(brew => brew.stockTracked))
+    if (rows.length < pageSize) return brews
+  }
+}
+
 function beanRow(bean: Bean): Row {
   return {
     id: bean.id,
@@ -341,6 +356,15 @@ export const cloudTransport: Transport = {
     const seg = url.split('/').filter(Boolean)
     const head = seg[0]
 
+    if (head === 'recipes') {
+      const key = 'ppcoffe.recipes'
+      const saved = Taro.getStorageSync(key)
+      const recipes = Array.isArray(saved) ? saved : []
+      const result = recipeRequest<T>(options, recipes, () => rid('rc'))
+      if (method !== 'GET') Taro.setStorageSync(key, recipes)
+      return result
+    }
+
     /* ---------------- 元数据：方式与词库都由前端 domain 提供，无需落库 ---------------- */
     if (url === '/methods') {
       return { items: BREW_METHODS } as T
@@ -443,7 +467,9 @@ export const cloudTransport: Transport = {
 
       if (url === '/beans' && method === 'GET') {
         const { beans } = await loadBeansWithRoasts()
-        return { items: beans } as T
+        const brews = await purchasedBrews(beans.filter(bean => bean.kind === 'purchased_roasted').map(bean => bean.id))
+        return { items: beans.map(bean => bean.kind === 'purchased_roasted'
+          ? { ...bean, remainingGrams: purchasedStock(bean, brews) } : bean) } as T
       }
 
       if (url === '/beans' && method === 'POST') {
@@ -458,7 +484,7 @@ export const cloudTransport: Transport = {
           roastLevel: payload.roastLevel ?? null,
           roastDate: payload.roastDate ?? null,
           weightGrams: payload.weightGrams ?? 0,
-          remainingGrams: payload.remainingGrams,
+          remainingGrams: payload.kind === 'purchased_roasted' ? payload.remainingGrams ?? payload.weightGrams : payload.remainingGrams,
           tags: payload.tags ?? [],
           createdAt: iso(),
           updatedAt: iso()
@@ -478,7 +504,9 @@ export const cloudTransport: Transport = {
         const bean = rowToBean(rows[0])
         const { roasts } = await loadBeansWithRoasts()
         const coverUrls = await fetchUploadUrls(bean.sourceFileKey ? [bean.sourceFileKey] : [])
-        return enrichBean(bean, roasts, coverUrls) as T
+        const result = enrichBean(bean, roasts, coverUrls)
+        if (bean.kind === 'purchased_roasted') result.remainingGrams = purchasedStock(bean, await purchasedBrews([bean.id]))
+        return result as T
       }
 
       if (seg[1] && method === 'PATCH') {
@@ -492,10 +520,16 @@ export const cloudTransport: Transport = {
           ...(body as Partial<Bean>),
           updatedAt: iso()
         }) as Bean
+        const brews = merged.kind === 'purchased_roasted' ? await purchasedBrews([merged.id]) : []
+        if (merged.kind === 'purchased_roasted' && body.remainingGrams != null) {
+          merged.stockBaseGrams = body.remainingGrams + purchasedGramsUsed(merged.id, brews)
+        }
         const row = await updateRow(TABLE.beans, seg[1], beanRow(merged))
         const { roasts } = await loadBeansWithRoasts()
         const coverUrls = await fetchUploadUrls(merged.sourceFileKey ? [merged.sourceFileKey] : [])
-        return enrichBean(rowToBean(row), roasts, coverUrls) as T
+        const result = enrichBean(rowToBean(row), roasts, coverUrls)
+        if (merged.kind === 'purchased_roasted') result.remainingGrams = purchasedStock(merged, brews)
+        return result as T
       }
 
       if (seg[1] && method === 'DELETE') {
@@ -563,6 +597,7 @@ export const cloudTransport: Transport = {
         const steps = body.steps?.length ? body.steps : methodMeta.defaultSteps
         const brew: BrewRecord = {
           ...(body as Partial<BrewRecord>),
+          stockTracked: true,
           id: rid('br'),
           beanId: body.beanId,
           method: body.method,
@@ -606,9 +641,12 @@ export const cloudTransport: Transport = {
         if (!rows.length) {
           throw new ApiRequestError({ code: 'NOT_FOUND', message: '冲煮记录不存在' })
         }
+        const brew = rowToBrew(rows[0])
         const merged: BrewRecord = {
-          ...rowToBrew(rows[0]),
+          ...brew,
           ...(body as Partial<BrewRecord>),
+          params: { ...brew.params, ...body.params },
+          stockTracked: brew.stockTracked,
           updatedAt: iso()
         }
         const row = await updateRow(TABLE.brews, seg[1], brewRow(merged))
