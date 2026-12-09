@@ -157,11 +157,12 @@ function RecipeForm({ source, editing, methodId }: { source?: Recipe; editing: b
         {steps.map((step, i) => (
           <View className="recipe-edit__step" key={step.key}>
             <View className="recipe-edit__step-title">
-              <Picker mode="selector" range={actions.map(action => BREW_ACTIONS[action])} onChange={e => {
+              <Picker className="recipe-edit__action-picker" mode="selector" range={actions.map(action => BREW_ACTIONS[action])}
+                value={actions.indexOf(step.action)} onChange={e => {
                 const action = actions[Number(e.detail.value)]
                 if (action) setStep(i, { action, grams: isPour(action) ? step.grams : 0 })
               }}>
-                <Text className="recipe-edit__action">{i + 1}. {BREW_ACTIONS[step.action]} ⌄</Text>
+                <View className="recipe-edit__action"><Text>{i + 1}. {BREW_ACTIONS[step.action]}</Text><Text>⌄</Text></View>
               </Picker>
               <View className="recipe-edit__step-tools">
                 <Button aria-label={`上移第 ${i + 1} 段`} disabled={i === 0} onClick={() => moveStep(i, -1)}>↑</Button>

@@ -36,12 +36,13 @@ export default function CatalogPicker({ label, options, value, location, allowMa
         <Input className="form__input catalog-search" placeholder={`搜索${label}`} value={query} onInput={event => setQuery(event.detail.value)} />
         <Text className="catalog-search__hint">支持中文、原名和别名</Text>
         {visible.length > 0 ? (
-          <View className="catalog-results">
+          <View className="catalog-results" ariaRole="radiogroup" ariaLabel={label}>
             {visible.map(option => (
               <Button
                 key={option.value}
                 className={`catalog-result${choice === option.value && !manual ? ' catalog-result--chosen' : ''}`}
-                aria-pressed={choice === option.value && !manual}
+                ariaRole="radio"
+                ariaChecked={choice === option.value && !manual}
                 onClick={() => { setChoice(option.value); setManual(false) }}
               >
                 <View className="catalog-result__copy">

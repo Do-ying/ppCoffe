@@ -3,31 +3,11 @@ import { Button, View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../../services'
-import type { Equipment } from '../../../domain/types'
+import { EQUIPMENT_TYPE_LABELS, EQUIPMENT_TYPES, type Equipment } from '../../../domain/types'
 import { useResolvedTheme } from '../../../store/useTheme'
 import Icon from '../../../components/icon'
 
 import './index.scss'
-
-export const EQUIPMENT_TYPE_LABELS: Record<Equipment['type'], string> = {
-  grinder: '磨豆机',
-  dripper: '滤杯',
-  brewer: '冲煮器具',
-  espresso: '咖啡机',
-  scale: '电子秤',
-  roaster: '烘豆机',
-  other: '其他'
-}
-
-const TYPE_ORDER: Equipment['type'][] = [
-  'grinder',
-  'dripper',
-  'brewer',
-  'espresso',
-  'scale',
-  'roaster',
-  'other'
-]
 
 export default function EquipmentListPage() {
   const { themeClass } = useResolvedTheme()
@@ -39,7 +19,7 @@ export default function EquipmentListPage() {
       if (!map.has(e.type)) map.set(e.type, [])
       map.get(e.type)!.push(e)
     })
-    return TYPE_ORDER.filter(t => map.has(t)).map(t => [t, map.get(t)!] as const)
+    return EQUIPMENT_TYPES.filter(t => map.has(t)).map(t => [t, map.get(t)!] as const)
   }, [data])
 
   return (

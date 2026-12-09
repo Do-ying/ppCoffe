@@ -6,10 +6,9 @@ import { api } from '../../../services'
 import { ROAST_LEVEL_LABELS, type RestEvent, type RestEventType } from '../../../domain/types'
 import { useResolvedTheme } from '../../../store/useTheme'
 import BackBar from '../../../components/back-bar'
+import ChoiceGrid from '../../../components/choice-grid'
 
 import './index.scss'
-
-const EVENT_TYPES: RestEventType[] = ['opened', 'sealed', 'divided', 'note']
 
 const EVENT_LABELS: Record<RestEventType, string> = {
   opened: '开袋',
@@ -17,6 +16,7 @@ const EVENT_LABELS: Record<RestEventType, string> = {
   divided: '分装',
   note: '养豆备注'
 }
+const EVENT_OPTIONS = (Object.keys(EVENT_LABELS) as RestEventType[]).map(value => ({ value, label: EVENT_LABELS[value] }))
 
 const nowIso = () => new Date().toISOString()
 
@@ -118,36 +118,19 @@ export default function BeanRestPage() {
         {/* 事件类型 */}
         <View className="block">
           <Text className="section-title">事件类型</Text>
-          <View className="chips">
-            {EVENT_TYPES.map(t => (
-              <View
-                key={t}
-                className={type === t ? 'tag tag--active' : 'tag'}
-                onClick={() => setType(t)}
-              >
-                {EVENT_LABELS[t]}
-              </View>
-            ))}
-          </View>
+          <ChoiceGrid label="事件类型" value={type} options={EVENT_OPTIONS} onChange={setType} />
         </View>
 
         {/* 生豆：选炉次 */}
         {isGreen && (
           <View className="block">
             <Text className="section-title">烘焙炉次</Text>
-            <View className="chips">
-              {beanRoasts.filter(r => !presetRoastBatchId || r.id === presetRoastBatchId).map(r => (
-                <View
-                  key={r.id}
-                  className={
-                    roastBatchId === r.id ? 'tag tag--active' : 'tag'
-                  }
-                  onClick={() => setRoastBatchId(r.id)}
-                >
-                  {r.batchNo}{r.roastLevel && ` · ${ROAST_LEVEL_LABELS[r.roastLevel]}`}
-                </View>
-              ))}
-            </View>
+            {beanRoasts.length > 0 && <ChoiceGrid label="烘焙炉次" value={roastBatchId} onChange={setRoastBatchId} singleColumn
+              options={beanRoasts.filter(roast => !presetRoastBatchId || roast.id === presetRoastBatchId).map(roast => ({
+                value: roast.id,
+                label: roast.batchNo,
+                hint: roast.roastLevel ? ROAST_LEVEL_LABELS[roast.roastLevel] : undefined
+              }))} />}
             {!beanRoasts.length && (
               <View className="empty empty--inline">
                 这支生豆还没有烘焙批次，先烘焙后才能登记养豆事件

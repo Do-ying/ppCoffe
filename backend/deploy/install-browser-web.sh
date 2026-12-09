@@ -4,7 +4,7 @@ set -eu
 
 archive="${1:?用法: install-browser-web.sh <tar.gz> <sha256>}"
 checksum="${2:?缺少 SHA-256}"
-root=/vol2/1000/public/ppcoffe
+root="${DEPLOY_ROOT:-$(pwd)}"
 container=ppcoffe-web
 origin=http://127.0.0.1:8081
 api_origin=http://127.0.0.1:8080

@@ -17,7 +17,7 @@ set -euo pipefail
 HOST="${1:-fnos}"
 BACKEND_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_DIR="$(cd "$BACKEND_DIR/.." && pwd)"
-REMOTE_DIR="${REMOTE_DIR:-/home/xpw/ppcoffe}"
+REMOTE_DIR="${REMOTE_DIR:-/srv/ppcoffe}"
 
 # 凭据来源：优先环境变量，其次同目录 .env（后者不入库）
 # shellcheck disable=SC1091
@@ -31,7 +31,8 @@ H5_PORT="${H5_PORT:-8081}"
 MINIO_PORT="${MINIO_PORT:-19000}"
 MINIO_CONSOLE_PORT="${MINIO_CONSOLE_PORT:-19001}"
 # NAS 在局域网内的地址：前端产物里的 API 地址必须用它
-NAS_IP="${NAS_IP:-192.168.31.13}"
+NAS_IP="${NAS_IP:-${2:-}}"
+: "${NAS_IP:?请通过 NAS_IP 或第二个参数指定部署主机地址}"
 
 # ---- 复用 fnOS 上已有的 MySQL 容器（宿主机映射端口，非容器内 3306）----
 # ⚠️ 密钥不写死在这里 —— 从环境变量或同目录 .env 读取，

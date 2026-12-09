@@ -110,11 +110,13 @@ export default function BrewBeanPage() {
 
       <View className="page__body">
         {list.length ? (
-          <View className="panel panel--flush">
+          <View className="panel panel--flush selection-list" ariaRole="radiogroup" ariaLabel="豆子">
             {list.map((b, i) => (
               <View
                 key={b.id}
-                className={i > 0 ? 'list-row list-row--bordered' : 'list-row'}
+                className={`list-row${i > 0 ? ' list-row--bordered' : ''}${selectedBeanId === b.id ? ' list-row--selected' : ''}`}
+                ariaRole="radio"
+                ariaChecked={selectedBeanId === b.id}
                 onClick={() => pickBean(b.id)}
               >
                 <View className="list-row__main">
@@ -147,11 +149,13 @@ export default function BrewBeanPage() {
           <View className="block">
             <Text className="section-title">烘焙炉次</Text>
             {beanRoasts.length ? (
-              <View className="panel panel--flush">
+              <View className="panel panel--flush selection-list" ariaRole="radiogroup" ariaLabel="烘焙炉次">
                 {beanRoasts.map((r, i) => (
                   <View
                     key={r.id}
-                    className={i > 0 ? 'list-row list-row--bordered' : 'list-row'}
+                    className={`list-row${i > 0 ? ' list-row--bordered' : ''}${selectedRoastId === r.id ? ' list-row--selected' : ''}`}
+                    ariaRole="radio"
+                    ariaChecked={selectedRoastId === r.id}
                     onClick={() => setSelectedRoastId(r.id)}
                   >
                     <View className="list-row__main">

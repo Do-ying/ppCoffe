@@ -1,6 +1,6 @@
 # ppCoffe · fnOS NAS 编排（Docker 版）
 #
-# 部署目录：/vol2/1000/public/ppcoffe
+# 部署目录：/srv/ppcoffe（可自定义）
 # 启动：docker compose up -d
 #
 # 端口说明（fnOS 上 80/443/8000/9000 等已被系统与其他应用占用）：

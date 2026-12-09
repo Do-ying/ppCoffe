@@ -5,7 +5,7 @@
 }
 
 /* ---------- 分档切换 ---------- */
-.segmented {
+.flavor-page .segmented {
   display: flex;
   gap: 2rpx;
   background: var(--surface-2);
@@ -14,31 +14,42 @@
   padding: 2rpx;
 }
 
-.segmented__item {
+.flavor-page .segmented__item {
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 56PX;
+  margin: 0;
   padding: var(--sp-2) var(--sp-1);
   border-radius: 3rpx;
   text-align: center;
+  line-height: 1.4;
+  background: transparent;
 }
 
-.segmented__item--active {
+.flavor-page .segmented__item::after { border: 0; }
+
+.flavor-page .segmented__item--active {
   background: var(--surface-3);
 }
 
-.segmented__label {
+.flavor-page .segmented__label {
   display: block;
   font-size: var(--fs-sm);
   color: var(--text);
 }
 
-.segmented__item--active .segmented__label {
+.flavor-page .segmented__item--active .segmented__label {
   color: var(--signal);
 }
 
-.segmented__hint {
+.flavor-page .segmented__hint {
   display: block;
   margin-top: 2rpx;
-  font-size: 18rpx;
+  font-size: var(--fs-xs);
   color: var(--text-mute);
 }
 

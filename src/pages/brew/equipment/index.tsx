@@ -45,9 +45,10 @@ export default function BrewEquipmentPage() {
       <View className="page__body">
         {handPour && <View className="block">
           <Text className="section-title">滤杯类型</Text>
-          <View className="panel panel--flush">
+          <View className="panel panel--flush selection-list" ariaRole="radiogroup" ariaLabel="滤杯类型">
             {POUR_OVER_METHODS.map((method, index) => <View key={method.id}
-              className={`list-row${index > 0 ? ' list-row--bordered' : ''}`}
+              className={`list-row${index > 0 ? ' list-row--bordered' : ''}${methodId === method.id ? ' list-row--selected' : ''}`}
+              ariaRole="radio" ariaChecked={methodId === method.id}
               onClick={() => setMethodId(method.id)}>
               <View className="list-row__main">
                 <Text className="list-row__title">{method.name.split(' · ').pop()}</Text>
@@ -62,7 +63,7 @@ export default function BrewEquipmentPage() {
             <Text className="section-title">关联器具（可选）</Text>
             <Text className="signal" onClick={() => Taro.navigateTo({ url: '/pages/equipment/edit/index?from=brew' })}>新增器具</Text>
           </View>
-          {matching.length > 0 && <View className="panel panel--flush">
+          {matching.length > 0 && <View className="panel panel--flush selection-list">
             {matching.map((item, index) => <View key={item.id}
               className={`list-row${index > 0 ? ' list-row--bordered' : ''}`}
               onClick={() => useBrewDraft.getState().toggleEquipment(item.id)}>

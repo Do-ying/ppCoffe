@@ -42,6 +42,10 @@ import { recipeRequest } from '../recipeData'
  * （RLS 策略 `USING (true)`）。接入登录后应改为 `owner_id = auth.uid()` 口径。
  */
 
+if (!CLOUD_CONFIG.endpoint || !CLOUD_CONFIG.publishableKey) {
+  throw new Error('使用 cloud 模式前，请配置 TARO_APP_CLOUD_ENDPOINT 和 TARO_APP_CLOUD_PUBLISHABLE_KEY')
+}
+
 const cloud = createWorkBuddyCloud({
   endpoint: CLOUD_CONFIG.endpoint,
   oauthRelayBaseUrl: CLOUD_CONFIG.oauthRelayBaseUrl,

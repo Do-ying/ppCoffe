@@ -3,23 +3,17 @@ import { View, Text, Input, Picker } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../services'
-import { ROAST_LEVEL_LABELS } from '../../../domain/types'
+import { ROAST_LEVEL_OPTIONS } from '../../../domain/types'
 import type { RoastBatchPayload, RoastEvent } from '../../../domain/types'
 import { computeRoastMetrics, generateRoastCurve } from '../../../domain/curve/roast'
 import { useResolvedTheme } from '../../../store/useTheme'
 import { useRoasting } from '../../../store/useRoasting'
 import BackBar from '../../../components/back-bar'
+import ChoiceGrid from '../../../components/choice-grid'
 
 import './index.scss'
 
 const pad = (value: number) => String(value).padStart(2, '0')
-
-const ROASTS: NonNullable<RoastBatchPayload['roastLevel']>[] = [
-  'light',
-  'medium',
-  'medium_dark',
-  'dark'
-]
 
 /** 秒 → 分:秒 */
 function toMMSS(total: number) {
@@ -219,18 +213,10 @@ export default function RoastEditPage() {
         {/* 豆子：烘焙入口仅对生豆开放 */}
         {!existing && <View className="block">
           <Text className="section-title">所属生豆</Text>
-          <View className="chips">
-            {greenBeans.map(b => (
-              <View
-                key={b.id}
-                className={beanId === b.id ? 'tag tag--active' : 'tag'}
-                onClick={() => setBeanId(b.id)}
-              >
-                {b.name}
-              </View>
-            ))}
-          </View>
-          {!greenBeans.length && (
+          {greenBeans.length ? (
+            <ChoiceGrid label="所属生豆" value={beanId} onChange={setBeanId} singleColumn
+              options={greenBeans.map(bean => ({ value: bean.id, label: bean.name }))} />
+          ) : (
             <View className="empty empty--inline">
               没有可烘焙的生豆{'\n'}成品豆可直接冲煮，不需要烘焙
             </View>
@@ -240,17 +226,7 @@ export default function RoastEditPage() {
         {/* 每炉烘焙度 */}
         <View className="block">
           <Text className="section-title">本炉烘焙度</Text>
-          <View className="chips">
-            {ROASTS.map(r => (
-              <View
-                key={r}
-                className={roastLevel === r ? 'tag tag--active' : 'tag'}
-                onClick={() => setRoastLevel(r)}
-              >
-                {ROAST_LEVEL_LABELS[r]}
-              </View>
-            ))}
-          </View>
+          <ChoiceGrid label="本炉烘焙度" value={roastLevel} options={ROAST_LEVEL_OPTIONS} onChange={setRoastLevel} />
           <Text className="param__hint mute">
             同一批生豆可分多炉，每炉的烘焙度独立保存
           </Text>

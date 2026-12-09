@@ -3,7 +3,7 @@ import { View, Text, Input, Textarea, Image, Picker, Button } from '@tarojs/comp
 import Taro from '@tarojs/taro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../services'
-import { ROAST_LEVEL_LABELS } from '../../../domain/types'
+import { ROAST_LEVEL_LABELS, ROAST_LEVEL_OPTIONS } from '../../../domain/types'
 import type { Bean, BeanKind } from '../../../domain/types'
 import { BEAN_PRESETS, catalogNames, sameCatalogName, type BeanPreset } from '../../../domain/beanPresets'
 import { calendarDate } from '../../../domain/rest'
@@ -15,13 +15,12 @@ import { uploadCoverImage } from '../../../services/uploads'
 import { readBeanVisionConfig, recognizeBeanCard } from '../../../services/beanVision'
 import { chartPalette } from '../../../styles/colors'
 import BackBar from '../../../components/back-bar'
+import ChoiceGrid from '../../../components/choice-grid'
 import CatalogPicker, { optionsForNames, optionForPreset } from './catalog'
 import BeanCardReview from './card-review'
 
 import './index.scss'
 
-const PROCESSES: Bean['process'][] = ['washed', 'natural', 'honey', 'anaerobic', 'other']
-const ROASTS = ['light', 'medium', 'medium_dark', 'dark'] as const
 const DIGITS = '0123456789'.split('')
 const ALTITUDE_WHEELS = [DIGITS, DIGITS, DIGITS, DIGITS]
 
@@ -36,8 +35,6 @@ const PROCESS_LABELS: Record<Bean['process'], string> = {
   other: '其他'
 }
 
-const KINDS: BeanKind[] = ['purchased_roasted', 'green']
-
 const KIND_LABELS: Record<BeanKind, string> = {
   purchased_roasted: '成品豆',
   green: '生豆'
@@ -47,6 +44,9 @@ const KIND_HINTS: Record<BeanKind, string> = {
   purchased_roasted: '购入即可冲煮',
   green: '按炉次记录烘焙'
 }
+
+const KIND_OPTIONS = (Object.keys(KIND_LABELS) as BeanKind[]).map(value => ({ value, label: KIND_LABELS[value], hint: KIND_HINTS[value] }))
+const PROCESS_OPTIONS = (Object.keys(PROCESS_LABELS) as Bean['process'][]).map(value => ({ value, label: PROCESS_LABELS[value] }))
 
 function cardValue(field: keyof BeanCardReading, value: string | number): string {
   if (field === 'kind') return KIND_LABELS[value as BeanKind]
@@ -409,15 +409,7 @@ export default function BeanEditPage() {
 
         {roastingEnabled && <View className="block">
           <Text className="section-title">豆子类型</Text>
-          <View className="bean-choice-grid" ariaRole="radiogroup" ariaLabel="豆子类型">
-            {KINDS.map(option => (
-              <Button key={option} className={`bean-choice bean-choice--kind${kind === option ? ' bean-choice--selected' : ''}`}
-                ariaRole="radio" ariaChecked={kind === option} onClick={() => setKind(option)}>
-                <Text>{KIND_LABELS[option]}</Text>
-                <Text className="bean-choice__hint">{KIND_HINTS[option]}</Text>
-              </Button>
-            ))}
-          </View>
+          <ChoiceGrid label="豆子类型" value={kind} options={KIND_OPTIONS} onChange={setKind} />
           {id && !kind && <Text className="param__hint warn">这支豆子还没有确认类型，确认后才能记录冲煮与烘焙</Text>}
         </View>}
 
@@ -467,12 +459,6 @@ export default function BeanEditPage() {
               <Text className="signal">›</Text>
             </Button>
             <View className="form__row">
-              <Text className="form__label">处理方式</Text>
-              <Picker className="catalog-field__value" mode="selector" range={PROCESSES.map(value => PROCESS_LABELS[value])} onChange={e => setProcess(PROCESSES[Number(e.detail.value)])}>
-                <Text>{process ? PROCESS_LABELS[process] : '请选择'} <Text className="signal">›</Text></Text>
-              </Picker>
-            </View>
-            <View className="form__row">
               <Text className="form__label">海拔</Text>
               <Input className="form__input" value={altitude} type="number" placeholder="米，可留空" onInput={e => setAltitude(e.detail.value)} />
               <Picker
@@ -485,6 +471,11 @@ export default function BeanEditPage() {
               </Picker>
             </View>
           </View>
+        </View>
+
+        <View className="block">
+          <Text className="section-title">处理方式</Text>
+          <ChoiceGrid label="处理方式" value={process} options={PROCESS_OPTIONS} onChange={setProcess} />
         </View>
 
         <View className="block">
@@ -563,14 +554,7 @@ export default function BeanEditPage() {
           {kind === 'purchased_roasted' && (
             <View className="bean-roast-options">
               <Text className="form__label">烘焙度</Text>
-              <View className="bean-choice-grid" ariaRole="radiogroup" ariaLabel="烘焙度">
-                {ROASTS.map(level => (
-                  <Button key={level} className={`bean-choice${roastLevel === level ? ' bean-choice--selected' : ''}`}
-                    ariaRole="radio" ariaChecked={roastLevel === level} onClick={() => setRoastLevel(level)}>
-                    {ROAST_LEVEL_LABELS[level]}
-                  </Button>
-                ))}
-              </View>
+              <ChoiceGrid label="烘焙度" value={roastLevel} options={ROAST_LEVEL_OPTIONS} onChange={setRoastLevel} />
             </View>
           )}
           <View className="form">

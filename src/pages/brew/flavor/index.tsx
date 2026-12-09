@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { View, Text, Textarea, Image } from '@tarojs/components'
+import { Button, View, Text, Textarea, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { METHOD_MAP } from '../../../domain/methods'
 import {
@@ -19,6 +19,7 @@ import FlavorRadar from '../../../components/chart/FlavorRadar'
 import Markdown from '../../../components/markdown'
 import { MAX_BREW_PHOTOS, selectBrewPhotos } from '../../../services/uploads'
 import RangeSlider from '../../../components/range-slider'
+import ChoiceGrid from '../../../components/choice-grid'
 
 import './index.scss'
 import { useResolvedTheme } from '../../../store/useTheme'
@@ -29,6 +30,8 @@ const DEPTHS: { id: 'quick' | 'standard' | 'cupping'; label: string; hint: strin
   { id: 'standard', label: '标准', hint: '六轴 + 风味词 + 温度段' },
   { id: 'cupping', label: '杯测', hint: '全部词库 + 缺陷标记 + 整体印象' }
 ]
+const TEMP_STAGE_OPTIONS = (Object.keys(TEMP_STAGE_LABELS) as (keyof typeof TEMP_STAGE_LABELS)[])
+  .map(value => ({ value, label: TEMP_STAGE_LABELS[value] }))
 
 export default function FlavorPage() {
   const { themeClass } = useResolvedTheme()
@@ -114,7 +117,7 @@ export default function FlavorPage() {
   const activeDefectIds = new Set(draft.defects.map(d => d.id))
 
   return (
-    <View className={`page ${themeClass}`}>
+    <View className={`page flavor-page ${themeClass}`}>
       <BackBar fallback="/pages/brew/list/index" />
       <View className="page__header">
         <Text className="eyebrow">FLAVOR LOG</Text>
@@ -126,16 +129,18 @@ export default function FlavorPage() {
 
       <View className="page__body">
         {/* 深度档位 */}
-        <View className="segmented">
+        <View className="segmented" ariaRole="radiogroup" ariaLabel="风味记录档位">
           {DEPTHS.map(d => (
-            <View
+            <Button
               key={d.id}
               className={draft.depth === d.id ? 'segmented__item segmented__item--active' : 'segmented__item'}
+              ariaRole="radio"
+              ariaChecked={draft.depth === d.id}
               onClick={() => setDepth(d.id)}
             >
               <Text className="segmented__label">{d.label}</Text>
               <Text className="segmented__hint">{d.hint}</Text>
-            </View>
+            </Button>
           ))}
         </View>
 
@@ -187,17 +192,7 @@ export default function FlavorPage() {
         {draft.depth !== 'quick' && (
           <View className="block">
             <Text className="section-title">品饮温度段</Text>
-            <View className="chips">
-              {(Object.keys(TEMP_STAGE_LABELS) as (keyof typeof TEMP_STAGE_LABELS)[]).map(t => (
-                <View
-                  key={t}
-                  className={draft.tempStage === t ? 'tag tag--active' : 'tag'}
-                  onClick={() => setTempStage(t)}
-                >
-                  {TEMP_STAGE_LABELS[t]}
-                </View>
-              ))}
-            </View>
+            <ChoiceGrid label="品饮温度段" value={draft.tempStage} options={TEMP_STAGE_OPTIONS} onChange={setTempStage} />
           </View>
         )}
 

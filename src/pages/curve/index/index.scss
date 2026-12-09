@@ -134,6 +134,10 @@
 
 .curve-page .segmented__item {
   flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44PX;
   padding: var(--sp-2) var(--sp-1);
   border-radius: 16rpx;
   text-align: center;

@@ -1,6 +1,6 @@
 # ppCoffe · 后端部署方案
 
-> 面向运维/部署。接口契约见 `docs/02-接口契约.md`。
+> 面向运维/部署。接口契约见 [接口契约](../../docs/02-接口契约.md)。
 > 技术栈：**Flask 3 + SQLAlchemy 2 + MySQL 8 + Redis 7 + MinIO**。
 
 ---
@@ -185,7 +185,7 @@ MINIO_PUBLIC_BASE_URL=https://cdn.ppcoffe.com
 > nginx 必须原样透传（`proxy_set_header Host $http_host;` + `proxy_pass ...$request_uri;`），
 > 任何改写都会导致 `SignatureDoesNotMatch`。
 >
-> 预签名端点因此配置为 `MINIO_PUBLIC_ENDPOINT=118.190.152.29:80`
+> 预签名端点因此配置为 `MINIO_PUBLIC_ENDPOINT=storage.example.com:80`
 > （SDK 会把默认端口从 URL 里去掉，签名用的 host 与浏览器发出的 `Host:` 头恰好一致）。
 
 ```bash
@@ -201,7 +201,7 @@ docker run -d --name ppcoffe-minio --restart unless-stopped \
 若 9001 不在安全组放行范围内，可用 SSH 隧道访问：
 
 ```bash
-ssh -L 9001:127.0.0.1:9001 aliyun     # 然后本地打开 http://127.0.0.1:9001
+ssh -L 9001:127.0.0.1:9001 user@server.example.com
 ```
 
 建桶（用 `mc` 客户端）：
@@ -222,7 +222,7 @@ docker run --rm --network host --entrypoint /bin/sh minio/mc -c "
 ```env
 STORAGE_DRIVER=minio
 MINIO_ENDPOINT=minio:9000        # API 容器内读写走这个
-MINIO_PUBLIC_ENDPOINT=118.190.152.29:80   # 预签名专用，必须是前端可达的 host:port
+MINIO_PUBLIC_ENDPOINT=storage.example.com:80   # 预签名专用，必须是前端可达的 host:port
 MINIO_REGION=us-east-1           # 显式指定，避免 SDK 联网查 GetBucketLocation
 MINIO_ACCESS_KEY=ppcoffe         # 应用专用受限账号，不要用 root
 MINIO_SECRET_KEY=<强密码>
@@ -471,249 +471,9 @@ equipment / recipes / stats / data-export 全部列表与统计接口 —— 这
 
 ---
 
-## 6. 本次部署记录（阿里云 ECS · 2026-11-24）
+## 6. 运维手册
 
-### 6.1 目标机
-
-| 项 | 值 |
-|---|---|
-| SSH 别名 | `aliyun`（`~/.ssh/config`，118.190.152.29:22，root） |
-| 主机名 | `iZm5e8bwpnlzr3k2x4uwdhZ` |
-| 系统 | Debian GNU/Linux 13 (trixie) / x86_64 / 内核 6.12 |
-| 规格 | 2 vCPU / 1.6 GB 内存 / 40 GB 磁盘（已用 4.8 GB） |
-| 已有服务 | frps（占用 443 / 7000）、sshd（22）、阿里云 hbrclient |
-| 部署目录 | `/opt/ppcoffe` |
-
-### 6.2 已部署的容器
-
-| 服务 | 镜像 | 状态 | 宿主机端口 | 内存 |
-|---|---|---|---|---|
-| api | 本地构建 `ppcoffe-api:latest`（208 MB） | healthy | 8000 | 117 MB |
-| mysql | `mysql:8.4` | healthy | 3306 | 177 MB |
-| redis | `redis:7-alpine` | healthy | 6379 | 11 MB |
-| nginx | `nginx:1.27-alpine` | up | **80**（对外唯一入口） | 5 MB |
-| minio | 自建 `ppcoffe/minio:alpine-20250524`（317 MB） | healthy | 9000/9001（容器网络内，不对外） | 138 MB |
-
-容器合计约 450 MB，宿主可用内存余 ~800 MB，另有 2 GB swap 兜底。
-
-### 6.2.1 对外入口只有 80 端口
-
-| 路径 | 去向 | 说明 |
-|---|---|---|
-| `/api/*` | `api:8000` | 业务接口 |
-| `/*`（其余） | `minio:9000` | S3 兼容 API，path-style 直通，**路径与 Host 原样透传** |
-| `/.minio.sys/*` | `minio:9000` | MinIO 内部管理路径 |
-| `/` | nginx 静态提示 | 精确匹配，不影响 S3 的 `/{bucket}/{key}` |
-
-MinIO 控制台（9001）不对外开放，用 SSH 隧道访问：
-
-```bash
-ssh -L 9001:127.0.0.1:9001 aliyun   # 本地打开 http://127.0.0.1:9001
-```
-
-### 6.2.2 已完成的放行
-
-安全组已放行 **80**（对外唯一入口）。
-3306 / 6379 / 9000 / 9001 均**未**对公网放行 —— 前端只经 80 端口访问后端与对象存储。
-
-### 6.3 ✅ 安全组放行（已完成）
-
-阿里云安全组已放行 **80**（对外唯一入口），外网访问 `http://118.190.152.29/` 验证通过。
-
-| 协议 | 端口 | 授权对象 | 状态 |
-|---|---|---|---|
-| TCP | 80 | 0.0.0.0/0 | ✅ 已放行（nginx 反代：业务 API + S3 API） |
-| TCP | 443 | 0.0.0.0/0 | ⏳ 后续接 HTTPS（注意与 frps 的 443 冲突，需调整 frps 或换端口） |
-
-**3306 / 6379 / 9000 / 9001 全部未对公网放行** —— 前端只经 80 端口访问后端与对象存储。
-
-前端配置：
-
-```env
-TARO_APP_API_MODE=real
-TARO_APP_API_BASE_URL=http://118.190.152.29/api/v1
-```
-
-> 小程序正式发布还需要 **HTTPS 域名**（微信后台需配置合法域名），
-> 当前只有 IP + HTTP，可在开发者工具「不校验合法域名」下联调。
-> 接入域名后把 `MINIO_PUBLIC_ENDPOINT` 一并改成该域名（**含端口**，如 `api.example.com:443`），
-> 预签名与 S3 反代会自动跟随。
-
-### 6.4 MinIO：从源码构建本地镜像（已落地）
-
-本机网络环境拉不到 MinIO 官方镜像，完整排查结论：
-
-| 尝试 | 结果 |
-|---|---|
-| `docker pull minio/minio` | ❌ Docker Hub 域名被 DNS 污染（解析到 Meta / Twitter 的 IP），直连超时 |
-| 换 DoH 解析（doh.pub / 1.12.12.12 / dns.alidns.com / 223.5.5.5） | ❌ 四个解析器对 Docker Hub 域名**全部**返回污染 IP（但 baidu 正常 → 针对该域名的定向污染） |
-| 国内镜像源 daocloud / 1ms / rat.dev / hlmirror / nju / xuanyuan | ❌ 只代理 `library/` 官方命名空间，第三方镜像 403 / 404 / 需登录 |
-| quay.io / ghcr.io / public.ecr.aws | ❌ MinIO 仓库已私有化（unauthorized） |
-| 阿里云 ACR（杭州/北京/上海） | ❌ 不镜像第三方命名空间 |
-| dl.min.io 官方二进制 | ❌ **410 Gone** —— MinIO 开源版已归档停维护，官方源不再提供文件 |
-| 国内软件镜像站（TUNA/USTC/阿里/华为/上交等） | ❌ 未收录 MinIO |
-| GitHub Releases | ❌ MinIO 仓库的 release 不带二进制资产 |
-| **Alpine 社区源 `minio` 包** | ✅ **可用** —— `mirrors.aliyun.com/alpine/v3.22/community/x86_64/minio-0.20250524.170830-r5.apk`（38 MB，含正版 MinIO 服务端二进制） |
-
-**最终方案：用 Alpine 社区源的 minio 包自建镜像**（不再需要交叉编译 Go）
-
-> ⚠️ **实际部署时用的是「离线版」** `minio/Dockerfile.offline`：
-> 构建阶段**完全不用网络**，二进制由构建上下文带入。
-> 原因是实测发现 **BuildKit 构建容器内 `apk add` 会挂起**（拉 `dl-cdn.alpinelinux.org`
-> 或 `mirrors.aliyun.com` 的 APKINDEX 都卡住，CPU 0.3% 空转 9 分钟无进展），
-> 而宿主机上 `curl` 同一个源却是 1.2 MB/s 正常下载 —— 是构建容器的出网问题，不是源站问题。
-> 离线版直接 `COPY minio /usr/bin/minio`，构建秒级完成。
-> 产物二进制已上传到服务器 `/opt/ppcoffe/minio/{minio,mc}`。
-
-```dockerfile
-# backend/minio/Dockerfile（在线版：apk 安装，构建时需要网络）
-FROM alpine:3.22
-RUN sed -i 's|https://dl-cdn.alpinelinux.org/alpine|https://mirrors.aliyun.com/alpine|g' \
-        /etc/apk/repositories \
- && apk add --no-cache minio minio-client \
- && rm -rf /var/cache/apk/*
-ENTRYPOINT ["/usr/bin/minio"]
-CMD ["server", "/data", "--console-address", ":9001"]
-```
-
-```dockerfile
-# backend/minio/Dockerfile.offline（离线版：构建零网络依赖，★ 本次实际使用）
-FROM alpine:3.22
-COPY minio /usr/bin/minio
-COPY mc /usr/bin/mc
-RUN chmod +x /usr/bin/minio /usr/bin/mc && minio --version && mc --version
-ENTRYPOINT ["/usr/bin/minio"]
-CMD ["server", "/data", "--console-address", ":9001"]
-```
-
-产物版本：
-* `minio 0.20250524.170830-r5` → **MinIO `RELEASE.2025-05-24T17-08-30Z`**（服务端，115 MB）
-* `minio-client 0.20250521.015954-r5` → **mc `RELEASE.2025-05-21T01-59-54Z`**（客户端，32 MB）
-
-> 注意：Alpine 的 minio-client 包把客户端装成 `/usr/bin/mcli`，离线版里重命名为 `mc`。
-> 两个二进制都是 musl 动态链接的 ELF x86-64（依赖 `so:libc.musl-x86_64.so.1`），
-> 所以基础镜像必须用 alpine。
-
-**三种方案对比**
-
-| 对比项 | Go 交叉编译 | Alpine 源在线构建 | Alpine 源离线构建 ★ |
-|---|---|---|---|
-| 构建机内存占用 | 峰值 1GB+（**会把 2C/1.6GB 的服务器拖进颠簸**） | 几十 MB | 几十 MB |
-| 需要 Go 工具链 | 是（依赖 `goproxy.cn` 等国内代理） | 否 | 否 |
-| 构建时需要网络 | 否 | **是**（本机 BuildKit 出网会挂起） | 否 |
-| 需要上传二进制 | 是（115 MB） | 否 | 是（50 MB 压缩包） |
-| 依赖官方镜像是否可拉 | 需要 `minio/minio` + `minio/mc` | 只需 `library/alpine` | 只需 `library/alpine` |
-
-> ⚠️ **不要再在这台 2C/1.6GB 机器上编译 Go。**
-> 2026-11-24 上午就因为交叉编译 MinIO 把整机拖入内存颠簸：
-> Go linker 峰值内存 1GB+，机器只有 800MB 可用且 **swap 为 0**，
-> 内核陷入不可恢复的回收循环，**sshd / nginx / MySQL 全部无法调度**
-> （TCP 握手成功但 sshd 发不出 banner），**整机假死超过 4 小时**，
-> 最终靠控制台重启才恢复。**根因就是 swap=0 —— 现在已补 2GB swap 并写入 `/etc/fstab`。**
-> Alpine 方案彻底消除这个风险。
-
-<details>
-<summary>备选：Go 交叉编译（不推荐，仅在 Alpine 源不可用时使用）</summary>
-
-```bash
-# 在内存充足的机器上交叉编译，服务器只做 docker build（纯 COPY）
-cd backend/deploy/minio-build
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 \
-  go build -tags release -trimpath -ldflags "-s -w" -o ~/minio-build/minio-linux-amd64 .
-
-# MinIO 的 main 包在仓库根目录（package main），
-# 而 ./cmd 是名为 cmd 的库包 —— 对它 go build 只会产出 .a 归档，不是可执行文件。
-# Go 模块代理用 https://goproxy.cn,direct；工具链从 https://mirrors.aliyun.com/golang/ 取。
-```
-
-</details>
-
-**服务启用**
-
-```bash
-cd /opt/ppcoffe
-docker compose --profile minio up -d
-# 或用部署脚本一键完成（构建 + 启动 + 初始化桶）：
-./deploy/deploy.sh aliyun --minio
-# 整机假死后的一键收尾（加 swap → 部署 → 切驱动 → 验证）：
-./deploy/resume.sh aliyun
-```
-
-`minio-init` 会建三个桶（brew / roast / tmp）、给临时桶加 30 天生命周期规则，
-并创建**只对这三个桶授权**的应用账号（不用 root 凭据跑业务）。
-
-若要切到阿里云 OSS 等托管对象存储，把 `STORAGE_DRIVER` 设为 `minio`、
-`MINIO_ENDPOINT` 指向对应 S3 兼容端点即可，**代码零改动**。
-
-### 6.4.1 预签名直传的三个必要配置（踩坑记录）
-
-MinIO 的 SigV4 预签名有三个约束，配错就是 403 `SignatureDoesNotMatch`：
-
-| 配置 | 作用 | 配错的症状 |
-|---|---|---|
-| `MINIO_PUBLIC_ENDPOINT` | **预签名专用端点**，必须是前端能解析、且能直连的 `host:port`（如 `118.190.152.29:9000`）。SigV4 把 `Host` 计入签名，签名端点必须与客户端实际访问的地址一致 | 填容器内网名 `minio:9000` → 前端解析不了域名，直传失败 |
-| `MINIO_REGION` | 显式指定区域（默认 `us-east-1`）。minio-py 的 `_get_region()` 在未指定时**会联网发 GetBucketLocation** | 不配 → 预签名接口强依赖 MinIO 实时可达，且明显变慢 |
-| `MINIO_ACCESS_KEY / SECRET_KEY` | 应用专用受限账号（非 root） | 用了 root 凭据 → 与桶策略冲突 |
-
-实现上，`MINIO_ENDPOINT`（内网读写）与 `MINIO_PUBLIC_ENDPOINT`（外网签名）**用两个 MinIO 客户端**：
-前者做 `put_object` / `stat_object` 等实际 IO，后者只做本地签名计算，不产生服务端请求。
-
-> 另外注意 minio-py 7.2.x 的 `presigned_put_object(bucket, object, expires)` **只接受 3 个参数**，
-> 传 `content_type=` 会直接 `TypeError`（早期代码有这个问题，直到为 MinIO 驱动补了专项测试才暴露）。
-> Content-Type 不参与签名即可，由直传请求头带上即可。
-
-### 6.5 部署中踩到并已修复的坑
-
-| 问题 | 原因 | 修复 |
-|---|---|---|
-| MySQL 容器起不来 | MySQL 8.4 已移除 `default-authentication-plugin` 选项 | 从 compose 的 command 中删除该参数 |
-| nginx 反复重启 | `log_format` 不能写在 `server` 块内 | 移到 http 层级（conf.d 文件顶部） |
-| nginx 报 `host not found in upstream "api"` | 启动时静态解析上游域名，容器换 IP 就失效 | 改用 `resolver 127.0.0.11` + `set $api_backend` 运行时解析 |
-| pip 安装中途断流 | pypi.org 直连不稳定 | Dockerfile 改用可配置源（阿里云镜像实测快 12 倍）+ `--retries 10 --timeout 120` + BuildKit 缓存挂载 |
-| 早期安装的 mariadb/redis/nginx 占用 3306/6379/80 | 与容器端口冲突 | `systemctl stop/disable` 停用原生服务，改由容器提供 |
-| 在 2C/1.6GB 机器上编译 Go（MinIO）导致整机假死 | Go linker 峰值内存 1GB+，机器可用内存仅 800MB，swap 颠簸后 sshd/nginx/MySQL 全部无法调度（TCP 握手成功但 sshd 发不出 banner），**整机假死约 50 分钟**，2026-11-24 上午实测 | 改用 **Alpine 社区源自建镜像**（无需编译，构建内存占用极低）；详见 6.4 |
-| MinIO 官方镜像拉不到 | Docker Hub 第三方命名空间被国内镜像源全面拒绝 + 开源版已归档（dl.min.io 410） | 用 Alpine 社区源的 `minio` 包自建 `ppcoffe/minio:alpine-20250524` |
-| 预签名 URL 前端直传 403 SignatureDoesNotMatch | SigV4 把 Host 计入签名，而预签名用的是容器内网端点 `minio:9000`，前端解析不了 | 新增 `MINIO_PUBLIC_ENDPOINT`（外网 `host:port`）专用于签名，与内网读写端点分离；并显式设置 `MINIO_REGION` 让预签名离线化 |
-| `presigned_put_object() got an unexpected keyword argument 'content_type'` | minio-py 7.2.x 该方法只接受 (bucket, object, expires) | 去掉 content_type 参数；为 MinIO 驱动补专项测试（此前该路径从未被覆盖） |
-| 实例重启后仍假死（sshd 接受连接后立刻关闭、不发 banner） | swap 容量不足 → 开机阶段内存压力依旧，sshd 被分配到资源后随即被系统回收 | **重启必须配合补 swap**：先 `swapon` 2GB 再让业务起容器；否则重启只是把同一个问题推迟到开机阶段 |
-| 整机假死 4 小时不恢复（2026-11-24 上午） | **swap 容量为 0** —— Go linker 1GB+ 内存需求直接触发内核不可恢复的回收循环 | 补 2GB swap + 写 `/etc/fstab`；并改用 Alpine 离线构建，从根上去掉编译环节 |
-| `docker build` 里 `apk add` 挂起 9 分钟无进展（CPU 0.3%） | BuildKit 构建容器的出网问题（同一源在宿主机上 `curl` 是 1.2 MB/s 正常） | 改用 `Dockerfile.offline`：二进制由构建上下文带入，构建零网络依赖 |
-| 预签名直传从外部超时 | MinIO 的 9000 端口未在安全组放行（阿里云 ECS 自流量回环也不通） | **S3 API 改由 nginx 在 80 端口反代**（`proxy_pass ...$request_uri` + `Host $http_host` 原样透传），对外只需开放 80 |
-| 预签名直传 403 SignatureDoesNotMatch | nginx 改写了路径或 Host，与 SigV4 签名时算入的值不一致 | 路径不改写、Host 用 `$http_host` 原样透传；预签名端点用 `MINIO_PUBLIC_ENDPOINT` 指向对外地址 |
-
-> **故障定位备忘（2026-11-24 实测）**
->
-> | 现象 | 含义 |
-> |---|---|
-> | ping 通、22 端口 `banner exchange` **超时** | 内核活着，用户态全死（内存颠簸），服务完全没起来 |
-> | ping 通、22 端口 **连接被关闭**（`kex_exchange_identification: Connection closed`） | 实例**刚重启过**，sshd 起来了但资源不足，连密钥交换都撑不住 |
-> | ping 通、80 端口无响应 | nginx / Docker 容器链未恢复 |
->
-> 三条路径（ssh / 浏览器 / 服务端抓取器）同时超时而 ICMP 正常，可以**排除**安全组与本地网络因素 ——
-> 安全组拦截是 DROP（表现为超时）且会连 ICMP 一起挡掉。
-
-### 6.6 日常运维
-
-```bash
-# 查看状态 / 日志
-cd /opt/ppcoffe && docker compose ps
-cd /opt/ppcoffe && docker compose logs -f api
-
-# 重启单个服务
-cd /opt/ppcoffe && docker compose restart api
-
-# 本机更新代码（同步 + 重建 + 重启）
-cd backend && ./deploy/deploy.sh aliyun
-
-# 数据备份
-docker compose exec -T mysql mysqldump -uppcoffe -p'密码' ppcoffe | gzip > backup.sql.gz
-```
-
----
-
-## 7. 运维手册
-
-### 7.1 常用命令
+### 6.1 常用命令
 
 ```bash
 # 健康检查
@@ -730,7 +490,7 @@ python manage.py export-openapi
 flask --app wsgi routes | head -50
 ```
 
-### 7.2 监控要点
+### 6.2 监控要点
 
 | 指标 | 阈值建议 |
 |---|---|
@@ -740,7 +500,7 @@ flask --app wsgi routes | head -50
 | MinIO 磁盘使用率 | > 75% 告警 |
 | Redis 内存 | > 80% 触发淘汰检查 |
 
-### 7.3 常见问题
+### 6.3 常见问题
 
 | 现象 | 排查 |
 |---|---|

@@ -110,8 +110,11 @@ export default function RecipePage() {
             {fromBrew ? <Text className="section-title">{METHOD_MAP[methodId].name}</Text> :
               <Picker mode="selector" range={BREW_METHODS.map(method => method.name)}
                 value={BREW_METHODS.findIndex(method => method.id === methodId)}
-                onChange={event => setMethodId(BREW_METHODS[Number(event.detail.value)].id)}>
-                <Text className="section-title">{METHOD_MAP[methodId].name} ⌄</Text>
+                onChange={event => {
+                  const method = BREW_METHODS[Number(event.detail.value)]
+                  if (method) setMethodId(method.id)
+                }}>
+                <View className="recipe-method-select"><Text>{METHOD_MAP[methodId].name}</Text><Text>⌄</Text></View>
               </Picker>}
             {bean && <Text className="recipe-card__summary">{bean.name}</Text>}
           </View>

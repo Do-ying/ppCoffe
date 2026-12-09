@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Input, Picker, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import BackBar from '../../../components/back-bar'
-import { listBeanVisionModels, readBeanVisionConfig, saveBeanVisionConfig } from '../../../services/beanVision'
+import { listBeanVisionModels, readBeanVisionCalls, readBeanVisionConfig, saveBeanVisionConfig } from '../../../services/beanVision'
 import { useResolvedTheme } from '../../../store/useTheme'
 import './index.scss'
 
@@ -11,6 +11,7 @@ export default function BeanVisionSettingsPage() {
   const [config, setConfig] = useState(readBeanVisionConfig)
   const [lookup, setLookup] = useState(() => config.model ? { endpoint: config.endpoint, apiKey: config.apiKey } : undefined)
   const [modelResult, setModelResult] = useState<{ models: string[]; error?: string }>()
+  const [calls, setCalls] = useState(readBeanVisionCalls)
   const keyEdited = useRef(false)
   const models = modelResult?.models ?? []
   const loading = Boolean(lookup && !modelResult)
@@ -23,6 +24,8 @@ export default function BeanVisionSettingsPage() {
       if (current) setModelResult({ models })
     }).catch(error => {
       if (current) setModelResult({ models: [], error: error instanceof Error ? error.message : '模型读取失败' })
+    }).finally(() => {
+      if (current) setCalls(readBeanVisionCalls())
     })
     return () => { current = false }
   }, [lookup])
@@ -97,6 +100,26 @@ export default function BeanVisionSettingsPage() {
         </View>
         <View className="actions">
           <Button className="btn btn--primary" onClick={save}>保存配置</Button>
+        </View>
+        <View className="block">
+          <Text className="section-title">最近调用</Text>
+          <View className="form">
+            {(['chat/completions', 'models'] as const).map(resource => {
+              const call = calls[resource]
+              return (
+                <View className="form__row form__row--block" key={resource}>
+                  <Text>{resource === 'models' ? '获取模型' : '识别豆卡'}</Text>
+                  {call ? <>
+                    <Text className="vision-model__status">{call.outcome} · {call.status ? `HTTP ${call.status} · ` : ''}{(call.durationMs / 1000).toFixed(1)} 秒</Text>
+                    <Text className="vision-model__status">{new Date(call.startedAt).toLocaleString('zh-CN', { hour12: false })} · {call.origin} · {call.path}</Text>
+                    {call.detail && <Text className="vision-model__status">{call.detail}</Text>}
+                    {call.code && <Text className="vision-model__status">错误码 {call.code}</Text>}
+                    {call.requestId && <Text className="vision-model__status">请求 ID {call.requestId}</Text>}
+                  </> : <Text className="vision-model__status">暂无调用记录</Text>}
+                </View>
+              )
+            })}
+          </View>
         </View>
       </View>
     </View>

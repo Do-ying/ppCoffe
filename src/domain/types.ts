@@ -241,6 +241,11 @@ export const ROAST_LEVEL_LABELS = {
   dark: '深焙'
 } as const
 
+export const ROAST_LEVEL_OPTIONS = Object.keys(ROAST_LEVEL_LABELS).map(key => {
+  const value = key as keyof typeof ROAST_LEVEL_LABELS
+  return { value, label: ROAST_LEVEL_LABELS[value] }
+})
+
 /** 养豆阶段（按自然日口径，与后端 app/domain/rest.py 一致） */
 export type RestStage = 'resting' | 'peak' | 'fading' | 'unknown'
 
@@ -436,6 +441,18 @@ export interface Equipment {
   notes?: string
   createdAt?: string
 }
+
+export const EQUIPMENT_TYPE_LABELS: Record<Equipment['type'], string> = {
+  grinder: '磨豆机',
+  dripper: '滤杯',
+  brewer: '冲煮器具',
+  espresso: '咖啡机',
+  scale: '电子秤',
+  roaster: '烘豆机',
+  other: '其他'
+}
+
+export const EQUIPMENT_TYPES = Object.keys(EQUIPMENT_TYPE_LABELS) as Equipment['type'][]
 
 /** 配方模板 */
 export interface Recipe {

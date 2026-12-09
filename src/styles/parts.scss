@@ -18,6 +18,14 @@
   border-top: 1px solid var(--line);
 }
 
+.selection-list .list-row {
+  min-height: 48PX;
+}
+
+.selection-list .list-row--selected {
+  background: var(--signal-soft);
+}
+
 .list-row__main {
   flex: 1;
   min-width: 0;
@@ -102,6 +110,10 @@
 }
 
 .filter-chip {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 44PX;
   flex-shrink: 0;
   padding: 8rpx 20rpx;
   border: 1px solid var(--line-strong);

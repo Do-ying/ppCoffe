@@ -42,6 +42,7 @@ echo "==> 2/5 合并 MinIO 配置到远端 .env"
 ssh "$HOST" "python3 - '$REMOTE_DIR/.env' <<'PYEOF'
 import secrets, string, sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 path = Path(sys.argv[1])
 text = path.read_text(encoding='utf-8') if path.exists() else ''
@@ -86,7 +87,10 @@ setv('MINIO_ENDPOINT', 'minio:9000')
 # 预签名走 nginx 的 80 端口：S3 API 由 nginx 反代到 minio:9000，
 # 路径与 Host 原样透传（SigV4 把 host 算进签名，不能改写）。
 # 好处：小程序「合法域名」只需配一个 80/443 端口，不用额外放行 9000。
-setv('MINIO_PUBLIC_ENDPOINT', '118.190.152.29:80')
+public_endpoint = existing.get('MINIO_PUBLIC_ENDPOINT') or urlsplit(existing.get('PUBLIC_BASE_URL', '')).netloc
+if not public_endpoint:
+    raise SystemExit('请先配置 MINIO_PUBLIC_ENDPOINT 或 PUBLIC_BASE_URL')
+setv('MINIO_PUBLIC_ENDPOINT', public_endpoint)
 setv('MINIO_ROOT_USER', existing.get('MINIO_ROOT_USER', 'minioadmin').strip() or 'minioadmin')
 setv('MINIO_ROOT_PASSWORD', root_pw)
 setv('MINIO_APP_ACCESS_KEY', app_ak)

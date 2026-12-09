@@ -3,7 +3,7 @@
 > 冲煮 + 烘焙双链路咖啡记录工具的后端服务。
 > 技术栈：**Flask 3 · SQLAlchemy 2 · MySQL 8 · Redis 7（可选）· MinIO（对象存储）**
 >
-> 接口契约：`docs/02-接口契约.md`　部署方案：`docs/03-后端部署方案.md`
+> 接口契约：[接口契约](../docs/02-接口契约.md)　部署方案：[通用部署方案](docs/deployment.md)
 
 ---
 

@@ -19,12 +19,13 @@
 #   ALPINE_MIRROR / MINIO_VERSION / MC_VERSION
 set -eu
 
-REMOTE_DIR="${REMOTE_DIR:-/home/xpw/ppcoffe}"
+REMOTE_DIR="${REMOTE_DIR:-/srv/ppcoffe}"
 API_PORT="${API_PORT:-8080}"
 H5_PORT="${H5_PORT:-8081}"
 MINIO_PORT="${MINIO_PORT:-19000}"
 MINIO_CONSOLE_PORT="${MINIO_CONSOLE_PORT:-19001}"
-NAS_IP="${NAS_IP:-192.168.31.13}"
+NAS_IP="${NAS_IP:-${2:-}}"
+: "${NAS_IP:?请通过 NAS_IP 或第二个参数指定部署主机地址}"
 # ⚠️ 凭据由调用方（deploy-fnos.sh）通过环境变量传入，
 #    这里不设默认值 —— 缺失时直接失败，避免带着空密码去连库。
 MYSQL_PORT="${MYSQL_PORT:-3360}"
@@ -199,7 +200,7 @@ echo "    桶与受限账号就绪"
 # 6. systemd user 单元
 # ---------------------------------------------------------------------
 echo "    安装 systemd 单元..."
-UNIT_DIR="/home/xpw/.config/systemd/user"
+UNIT_DIR="$HOME/.config/systemd/user"
 mkdir -p "$UNIT_DIR"
 
 cat > "$UNIT_DIR/ppcoffe-minio.service" <<EOF

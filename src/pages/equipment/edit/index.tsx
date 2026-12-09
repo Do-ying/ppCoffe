@@ -3,34 +3,17 @@ import { View, Text, Input, Textarea, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, isBrowserMode, isLocalMode } from '../../../services'
-import type { Equipment } from '../../../domain/types'
+import { EQUIPMENT_TYPE_LABELS, EQUIPMENT_TYPES, type Equipment } from '../../../domain/types'
 import { pickImages, type PickedImage } from '../../../platform/image'
 import { uploadCoverImage } from '../../../services/uploads'
 import { useResolvedTheme } from '../../../store/useTheme'
 import { useBrewDraft } from '../../../store/useBrewDraft'
 import BackBar from '../../../components/back-bar'
+import ChoiceGrid from '../../../components/choice-grid'
 
 import './index.scss'
 
-const TYPES: Equipment['type'][] = [
-  'grinder',
-  'dripper',
-  'brewer',
-  'espresso',
-  'scale',
-  'roaster',
-  'other'
-]
-
-const TYPE_LABELS: Record<Equipment['type'], string> = {
-  grinder: '磨豆机',
-  dripper: '滤杯',
-  brewer: '冲煮器具',
-  espresso: '咖啡机',
-  scale: '电子秤',
-  roaster: '烘豆机',
-  other: '其他'
-}
+const TYPE_OPTIONS = EQUIPMENT_TYPES.map(value => ({ value, label: EQUIPMENT_TYPE_LABELS[value] }))
 
 export default function EquipmentEditPage() {
   const { themeClass } = useResolvedTheme()
@@ -154,18 +137,8 @@ export default function EquipmentEditPage() {
 
       <View className="page__body">
         <View className="block">
-          <Text className="section-title">类型</Text>
-          <View className="chips">
-            {TYPES.map(t => (
-              <View
-                key={t}
-                className={type === t ? 'tag tag--active' : 'tag'}
-                onClick={() => setType(t)}
-              >
-                {TYPE_LABELS[t]}
-              </View>
-            ))}
-          </View>
+          <Text className="section-title">器具类型</Text>
+          <ChoiceGrid label="器具类型" value={type} options={TYPE_OPTIONS} onChange={setType} />
         </View>
 
         <View className="block">

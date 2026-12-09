@@ -3,6 +3,19 @@
 .recipe-page button::after { border: 0; }
 .recipe-en { display: block; margin-top: 5rpx; color: var(--text-dim); font-family: 'Times New Roman', serif; }
 .recipe-heading { display: flex; align-items: center; justify-content: space-between; gap: 14rpx; }
+.recipe-method-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: 44PX;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
 .recipe-card {
   margin-top: 18rpx;
   border: 1px solid var(--line);
@@ -23,6 +36,7 @@
   color: var(--text);
   text-align: left;
   line-height: 1.45;
+  min-height: 48PX;
 }
 .recipe-card__name { display: block; overflow-wrap: anywhere; font-size: var(--fs-lg); font-weight: 650; }
 .recipe-card__summary { display: block; margin-top: 10rpx; font-size: var(--fs-xs); color: var(--text-dim); }
