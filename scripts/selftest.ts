@@ -12,6 +12,9 @@ import { computeRoR, computeDTR, computePhaseRatio, computeWeightLoss, parseArti
 import { diagnose } from '../src/domain/diagnosis/index.ts'
 import { matchScore, axesDelta } from '../src/domain/flavor.ts'
 import { BUILTIN_RECIPES, builtInRecipesFor, guideCurve, scaleBrewSteps } from '../src/domain/brewGuide.ts'
+import { BEAN_REFERENCES } from '../src/domain/beanReference.ts'
+import { catalogNames, sameCatalogName } from '../src/domain/beanPresets.ts'
+import { parseBeanCard } from '../src/domain/beanCard.ts'
 
 let passed = 0
 function test(name, fn) {
@@ -266,6 +269,40 @@ test('Artisan .alog 解析：能读出数据行与豆温', () => {
   assert.strictEqual(points.length, 3)
   assert.strictEqual(points[0].bt, 205)
   assert.ok(warnings.length >= 1, '未解析到事件时应给出提示')
+})
+
+console.log('\n[5] 豆子资料库与豆卡识别')
+
+test('资料库区分栽培产地、命名庄园和生产者，并支持双语与别名查找', () => {
+  assert.equal(BEAN_REFERENCES.length, 36)
+  assert.equal(new Set(BEAN_REFERENCES.map(entry => entry.origin.country)).size, 20)
+  assert.deepEqual(BEAN_REFERENCES.filter(entry => entry.origin.region === '夏威夷大岛科纳')
+    .map(entry => entry.origin.farm), ['Greenwell Farms', 'Mauka Estate'])
+  assert.equal(BEAN_REFERENCES.find(entry => entry.name === '74158')?.origin.farm, undefined)
+  assert.equal(catalogNames('Caturra')[0], '卡杜拉')
+  assert.ok(sameCatalogName('Hacienda La Esmeralda', '翡翠庄园'))
+  assert.ok(sameCatalogName('蕙兰省', 'Huila'))
+})
+
+test('成品豆卡支持日期、Agtron 和重量，保留未识别字段', () => {
+  const reading = parseBeanCard('名称｜Gargari Gutity 74110\n豆子类型｜purchased_roasted\n树种｜74110\n处理方式｜washed\n海拔｜2349+\n烘焙度｜light\n烘焙日期｜2026-11-17\nAgtron｜90\n购入克数｜200')
+  assert.equal(reading.kind, 'purchased_roasted')
+  assert.equal(reading.variety, '74110')
+  assert.equal(reading.altitudeMasl, undefined)
+  assert.equal(reading.roastDate, '2026-11-17')
+  assert.equal(reading.agtron, 90)
+  assert.equal(reading.weightGrams, 200)
+})
+
+test('生豆不会带入烘焙字段，冲突和不规范值不会填入表单', () => {
+  const reading = parseBeanCard('豆子类型|green\n树种｜74112、74110\n海拔|2300\n烘焙度|light\nAgtron|98\n烘焙日期|2026-02-30\n购入克数|100\n购入克数|200')
+  assert.equal(reading.variety, '74112、74110')
+  assert.equal(reading.altitudeMasl, 2300)
+  assert.equal(reading.roastLevel, undefined)
+  assert.equal(reading.roastDate, undefined)
+  assert.equal(reading.agtron, undefined)
+  assert.equal(reading.weightGrams, undefined)
+  assert.throws(() => parseBeanCard('豆子类型｜\n未知字段｜示例'), /没有识别出/)
 })
 
 console.log(`\n${passed} 项断言通过\n`)

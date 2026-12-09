@@ -1,11 +1,5 @@
 @import '../../../styles/parts.scss';
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  margin-top: var(--sp-2);
-}
-
 /* 封面图 */
 .cover {
   margin-top: var(--sp-2);
@@ -127,9 +121,49 @@
   line-height: 1.5;
 }
 .catalog-result--chosen { background: var(--signal-soft); border-color: var(--signal-dim); }
+.catalog-result__copy { order: 0; flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
 .catalog-result__name, .catalog-result__english { display: block; }
 .catalog-result__name { font-weight: 650; }
 .catalog-result__english { font-family: 'Times New Roman', serif; font-size: var(--fs-sm); color: var(--text-dim); }
-.catalog-check { color: var(--signal); margin-left: 18rpx; }
+.catalog-result__detail { display: block; margin-top: 8rpx; font-size: var(--fs-xs); color: var(--text-dim); }
+.catalog-check { order: 1; flex: 0 0 32rpx; text-align: right; color: var(--signal); margin-left: 18rpx; }
 .catalog-manual { margin-top: 18rpx; }
 .catalog-picker .btn { width: 100%; }
+.catalog-picker .btn--primary { color: var(--on-signal); }
+
+.bean-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.bean-edit .bean-choice {
+  width: 100%;
+  margin: 0;
+  min-height: 44PX;
+  padding: var(--sp-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.bean-edit .bean-choice--kind { min-height: 64PX; }
+.bean-edit .bean-choice--selected { border-color: var(--signal); background: var(--signal-soft); }
+.bean-choice__hint { display: block; margin-top: 4rpx; color: var(--text-dim); font-size: var(--fs-xs); font-weight: 400; }
+.bean-roast-options { margin: var(--sp-2) 0 var(--sp-3); }
+
+.card-review__fields { display: grid; gap: var(--sp-1); }
+.card-review__field {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+.card-review__row { display: flex; align-items: center; gap: var(--sp-2); min-height: 44PX; padding: var(--sp-2); }
+.card-review__value { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.card-review__label, .card-review__current { display: block; color: var(--text-dim); font-size: var(--fs-xs); }

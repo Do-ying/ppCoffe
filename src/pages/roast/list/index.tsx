@@ -4,6 +4,7 @@ import Taro from '@tarojs/taro'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../../services'
 import { useResolvedTheme } from '../../../store/useTheme'
+import { useRoasting } from '../../../store/useRoasting'
 import BackBar from '../../../components/back-bar'
 
 import './index.scss'
@@ -15,6 +16,7 @@ function toMMSS(total: number) {
 
 export default function RoastListPage() {
   const { themeClass } = useResolvedTheme()
+  const roastingEnabled = useRoasting(s => s.enabled)
   const { data: roasts } = useQuery({ queryKey: ['roasts'], queryFn: api.listRoasts })
   const { data: beans } = useQuery({ queryKey: ['beans'], queryFn: api.listBeans })
 
@@ -124,18 +126,18 @@ export default function RoastListPage() {
           </View>
         ) : (
           <View className="empty">
-            还没有烘焙批次{'\n'}在豆子详情页可以新建一个批次
+            还没有烘焙批次{roastingEnabled && '\n在豆子详情页可以新建一个批次'}
           </View>
         )}
 
-        <View className="actions">
+        {roastingEnabled && <View className="actions">
           <View
             className="btn btn--primary"
             onClick={() => Taro.navigateTo({ url: '/pages/roast/edit/index' })}
           >
             添加烘焙批次
           </View>
-        </View>
+        </View>}
       </View>
     </View>
   )

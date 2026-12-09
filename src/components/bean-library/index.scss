@@ -1,9 +1,3 @@
-.bean-library .page__header,
-.bean-library .page__body {
-  max-width: 760PX;
-  margin-inline: auto;
-}
-
 .bean-library__header,
 .bean-library__heading,
 .bean-library__toolbar {
@@ -26,6 +20,10 @@
 .bean-library__heading {
   flex-wrap: wrap;
   gap: 2rpx var(--sp-2);
+}
+
+.bean-library__header {
+  margin-bottom: var(--sp-2);
 }
 
 .bean-library__toolbar {

@@ -1,6 +1,6 @@
 import Taro from '@tarojs/taro'
 
-export const TAB_PAGES = ['/pages/home/index', '/pages/equipment/list/index', '/pages/bean/list/index']
+export const TAB_PAGES = ['/pages/home/index', '/pages/equipment/list/index', '/pages/brew/list/index']
 
 export function pageRoute(page?: { route?: string; path?: string }): string {
   const path = (page?.route || page?.path || '').split('?')[0]

@@ -10,6 +10,7 @@ import { ROAST_EVENT_LABELS, ROAST_LEVEL_LABELS } from '../../../domain/types'
 import CurveChart from '../../../components/chart/CurveChart'
 import RoastCurveChart from '../../../components/chart/RoastCurveChart'
 import { useResolvedTheme } from '../../../store/useTheme'
+import { useRoasting } from '../../../store/useRoasting'
 import { chartPalette } from '../../../styles/colors'
 import BackBar from '../../../components/back-bar'
 
@@ -31,6 +32,7 @@ function LineLegend({ name, color, dashed }: { name: string; color: string; dash
 
 export default function CurvePage() {
   const { theme, themeClass } = useResolvedTheme()
+  const roastingEnabled = useRoasting(s => s.enabled)
   const palette = chartPalette(theme)
   const router = Taro.useRouter()
   const queryClient = useQueryClient()
@@ -122,7 +124,7 @@ export default function CurvePage() {
 
   return (
     <View className={`page curve-page ${themeClass}`}>
-      <BackBar label="豆仓" fallback="/pages/bean/list/index" />
+      <BackBar label="豆仓" fallback="/pages/home/index" />
       <View className="page__header">
         <Text className="page__title">{displayBean?.name ?? '曲线'}</Text>
         {displayBean && (
@@ -275,11 +277,11 @@ export default function CurvePage() {
                   url: `/pages/bean/rest/index?beanId=${beanId}&roastBatchId=${selectedRoast.id}`
                 })}>养豆事件</View>
               </>}
-              <View className="btn btn--ghost" onClick={async () => {
+              {roastingEnabled && <View className="btn btn--ghost" onClick={async () => {
                 const choice = await Taro.showActionSheet({ itemList: ['更正炉次', '删除炉次'] }).catch(() => undefined)
                 if (choice?.tapIndex === 0) void Taro.navigateTo({ url: `/pages/roast/edit/index?beanId=${beanId}&id=${selectedRoast.id}` })
                 if (choice?.tapIndex === 1) void removeRoast()
-              }}>炉次操作</View>
+              }}>炉次操作</View>}
             </View>}
 
             <View className="block">

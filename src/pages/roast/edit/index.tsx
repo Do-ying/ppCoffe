@@ -7,6 +7,7 @@ import { ROAST_LEVEL_LABELS } from '../../../domain/types'
 import type { RoastBatchPayload, RoastEvent } from '../../../domain/types'
 import { computeRoastMetrics, generateRoastCurve } from '../../../domain/curve/roast'
 import { useResolvedTheme } from '../../../store/useTheme'
+import { useRoasting } from '../../../store/useRoasting'
 import BackBar from '../../../components/back-bar'
 
 import './index.scss'
@@ -38,6 +39,7 @@ function parseTime(v: string): number {
 
 export default function RoastEditPage() {
   const { themeClass } = useResolvedTheme()
+  const roastingEnabled = useRoasting(s => s.enabled)
   const router = Taro.useRouter()
   const presetBeanId = router.params.beanId as string | undefined
   const roastId = router.params.id
@@ -106,7 +108,7 @@ export default function RoastEditPage() {
   )
 
   const save = async () => {
-    if (saving) return
+    if (saving || !roastingEnabled) return
     const bean = greenBeans.find(item => item.id === beanId)
     if (!bean && !existing) {
       Taro.showToast({ title: '请选择生豆', icon: 'none' })
@@ -195,11 +197,11 @@ export default function RoastEditPage() {
     }
   }
 
-  if (roastId && !loaded) {
+  if (!roastingEnabled || (roastId && !loaded)) {
     return (
       <View className={`page ${themeClass}`}>
         <BackBar fallback="/pages/roast/list/index" />
-        <Text>{isError ? '读取炉次失败' : '加载中…'}</Text>
+        <View className="empty">{!roastingEnabled ? '烘豆功能已关闭，可在设置中重新开启。' : isError ? '读取炉次失败' : '加载中…'}</View>
       </View>
     )
   }

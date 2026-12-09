@@ -1,14 +1,33 @@
 import { useState } from 'react'
-import { View, Text, ScrollView } from '@tarojs/components'
+import { Button, View, Text, ScrollView } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { api } from '../../../services'
-import { BREW_METHODS } from '../../../domain/methods'
+import { BREW_METHODS, BREW_METHOD_CHOICES, METHOD_MAP, POUR_OVER } from '../../../domain/methods'
 import { calendarDate } from '../../../domain/rest'
-import BackBar from '../../../components/back-bar'
+import Icon, { type IconName } from '../../../components/icon'
+import { useQuickMethods } from '../../../store/useQuickMethods'
 
 import './index.scss'
 import { useResolvedTheme } from '../../../store/useTheme'
+
+/** 冲煮方式 → 器具图标（计划书第六节：方式名称前放对应的器具小图标） */
+const METHOD_ICON: Record<string, IconName> = {
+  [POUR_OVER]: 'cup',
+  french_press: 'tool',
+  siphon: 'flame',
+  moka: 'tool',
+  espresso: 'tool',
+  aeropress: 'tool',
+  fp: 'tool',
+  cold_brew: 'cup'
+}
+
+const METHOD_ENGLISH: Record<string, string> = {
+  [POUR_OVER]: 'Pour over',
+  french_press: 'French press', siphon: 'Siphon', moka: 'Moka pot', espresso: 'Espresso',
+  aeropress: 'AeroPress', cold_brew: 'Cold brew'
+}
 
 export default function BrewListPage() {
   const { themeClass } = useResolvedTheme()
@@ -25,19 +44,70 @@ export default function BrewListPage() {
   })
   const { data: beans } = useQuery({ queryKey: ['beans'], queryFn: api.listBeans })
 
+  const quickMethodIds = useQuickMethods(state => state.methodIds)
+  const quickMethods = BREW_METHOD_CHOICES.filter(method => quickMethodIds.includes(method.id))
+  const go = (url: string) => Taro.navigateTo({ url })
+
   const loadedRecords = (history.data?.pages ?? []).flatMap(page => page.items)
   const list = [...new Map(loadedRecords.map(item => [item.id, item])).values()]
 
   return (
-    <View className={`page ${themeClass}`}>
-      <BackBar />
+    <View className={`page brew-log-page ${themeClass}`}>
       <View className="page__header">
-        <Text className="eyebrow">BREW LOG</Text>
         <Text className="page__title">记录</Text>
-        <Text className="dim list-sub">已加载 {list.length} 条冲煮记录</Text>
+        <Text className="record-english">Brew log</Text>
       </View>
 
       <View className="page__body">
+        <View className="record-quick">
+          <View className="block__head">
+            <View className="record-title-row">
+              <Text className="section-title">快速记录</Text>
+              <Text className="record-english">Quick log</Text>
+            </View>
+            <Button className="record-all" onClick={() => go('/pages/brew/method/index?from=records')}>
+              全部方式
+              <View className="record-chevron" ariaHidden />
+            </Button>
+          </View>
+          {quickMethods.length ? (
+            <View className="quick-grid">
+              {quickMethods.map(m => {
+                const english = METHOD_ENGLISH[m.id]
+                const ratio = METHOD_MAP[m.id]?.params.ratio?.target
+                return (
+                  <Button
+                    key={m.id}
+                    className={m.id === POUR_OVER ? 'quick-item quick-item--pour' : 'quick-item'}
+                    onClick={() => go(`/pages/brew/bean/index?method=${m.id}`)}
+                  >
+                    <View className="quick-item__label">
+                      <View className="quick-item__icon"><Icon name={METHOD_ICON[m.id] ?? 'cup'} size={24} /></View>
+                      <View className="quick-item__text">
+                        <Text className="quick-item__name">{m.name}</Text>
+                        {english && <Text className="quick-item__variant">{english}</Text>}
+                      </View>
+                    </View>
+                    {ratio ? <Text className="quick-item__hint">1:{ratio}</Text> : <View className="record-chevron" ariaHidden />}
+                  </Button>
+                )
+              })}
+            </View>
+          ) : (
+            <View className="empty empty--inline">
+              <Text>还没有常用方式，</Text>
+              <Text className="signal" onClick={() => go('/pages/settings/index')}>
+                去设置中勾选
+              </Text>
+            </View>
+          )}
+        </View>
+
+
+        <View className="record-history">
+          <Text className="section-title">冲煮记录</Text>
+          <Text className="dim list-sub">已加载 {list.length} 条</Text>
+        </View>
         <ScrollView className="filters" scrollX>
           <View
             className={filter === 'all' ? 'filter-chip filter-chip--active' : 'filter-chip'}

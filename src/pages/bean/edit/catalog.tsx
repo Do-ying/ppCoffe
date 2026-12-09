@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Button, Input, Text, View } from '@tarojs/components'
-import { catalogKey, catalogNames, sameCatalogName } from '../../../domain/beanPresets'
+import { catalogKey, catalogNames, sameCatalogName, type BeanPreset } from '../../../domain/beanPresets'
 
 export interface CatalogOption {
   value: string
   names: readonly string[]
+  details?: readonly string[]
 }
 
 export default function CatalogPicker({ label, options, value, location, allowManual, onCancel, onConfirm }: {
@@ -20,8 +21,9 @@ export default function CatalogPicker({ label, options, value, location, allowMa
   const [choice, setChoice] = useState(options.find(option => sameCatalogName(option.value, value))?.value ?? '')
   const [manual, setManual] = useState(false)
   const [manualValue, setManualValue] = useState('')
-  const visible = options.filter(option => option.names.some(name => catalogKey(name).includes(catalogKey(query))))
-  const selected = manual ? manualValue.trim() : choice
+  const search = catalogKey(query)
+  const visible = options.filter(option => [...option.names, ...(option.details ?? [])].some(name => catalogKey(name).includes(search)))
+  const selected = manual ? manualValue.trim() : (visible.some(option => option.value === choice) ? choice : '')
 
   return (
     <>
@@ -42,11 +44,14 @@ export default function CatalogPicker({ label, options, value, location, allowMa
                 aria-pressed={choice === option.value && !manual}
                 onClick={() => { setChoice(option.value); setManual(false) }}
               >
-                <View>
+                <View className="catalog-result__copy">
                   <Text className="catalog-result__name">{option.names[0]}</Text>
                   {option.names[1] && <Text className="catalog-result__english">{option.names[1]}</Text>}
+                  {choice === option.value && !manual && option.details?.map(detail => (
+                    <Text className="catalog-result__detail" key={detail}>{detail}</Text>
+                  ))}
                 </View>
-                {choice === option.value && !manual && <Text className="catalog-check">✓</Text>}
+                <Text className="catalog-check" ariaHidden>{choice === option.value && !manual ? '✓' : ''}</Text>
               </Button>
             ))}
           </View>
@@ -60,13 +65,25 @@ export default function CatalogPicker({ label, options, value, location, allowMa
           </View>
         )}
         <View className="actions">
-          <Button className="btn btn--primary" disabled={!selected} onClick={() => onConfirm(selected)}>
+          <Button className={`btn btn--primary${selected ? '' : ' btn--disabled'}`} disabled={selected ? undefined : true} onClick={() => { if (selected) onConfirm(selected) }}>
             {allowManual ? `确认${label}` : '带入资料'}
           </Button>
         </View>
       </View>
     </>
   )
+}
+
+export function optionForPreset(value: string, preset: BeanPreset): CatalogOption {
+  const { country, region, farm, variety } = preset.origin
+  const ref = preset.reference
+  const caption = [ref?.aliases[0], country, region, farm].filter(Boolean).join(' · ')
+  return {
+    value,
+    names: [preset.name, caption, ...(ref?.aliases ?? []), ...catalogNames(country), ...catalogNames(region ?? ''),
+      ...catalogNames(farm ?? ''), ...catalogNames(variety ?? '')],
+    details: ref && [ref.family, `来源 / 选育地　${ref.breeding}`, ...(ref.producerNote ? [ref.producerNote] : [])]
+  }
 }
 
 export const optionsForNames = (values: string[]): CatalogOption[] => {

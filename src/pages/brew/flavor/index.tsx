@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react'
-import { View, Text, Slider, Textarea, Image } from '@tarojs/components'
+import { View, Text, Textarea, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { METHOD_MAP } from '../../../domain/methods'
 import {
   FLAVOR_AXIS_KEYS,
   FLAVOR_AXIS_LABELS,
-  type FlavorAxes,
   type FlavorProfile
 } from '../../../domain/types'
 import {
@@ -19,7 +18,7 @@ import { useBrewDraft } from '../../../store/useBrewDraft'
 import FlavorRadar from '../../../components/chart/FlavorRadar'
 import Markdown from '../../../components/markdown'
 import { MAX_BREW_PHOTOS, selectBrewPhotos } from '../../../services/uploads'
-import { chartPalette } from '../../../styles/colors'
+import RangeSlider from '../../../components/range-slider'
 
 import './index.scss'
 import { useResolvedTheme } from '../../../store/useTheme'
@@ -32,8 +31,7 @@ const DEPTHS: { id: 'quick' | 'standard' | 'cupping'; label: string; hint: strin
 ]
 
 export default function FlavorPage() {
-  const { theme, themeClass } = useResolvedTheme()
-  const palette = chartPalette(theme)
+  const { themeClass } = useResolvedTheme()
   const draft = useBrewDraft(s => s.draft)
   const setAxis = useBrewDraft(s => s.setAxis)
   const toggleDescriptor = useBrewDraft(s => s.toggleDescriptor)
@@ -172,18 +170,13 @@ export default function FlavorPage() {
                     {value}
                   </Text>
                 </View>
-                <Slider
+                <RangeSlider
                   className="axis__slider"
+                  label={`${FLAVOR_AXIS_LABELS[k]}评分`}
                   min={0}
                   max={10}
-                  step={1}
                   value={value}
-                  activeColor={palette.signal}
-                  backgroundColor={palette.lineStrong}
-                  blockColor={palette.signal}
-                  blockSize={16}
-                  onChanging={e => setAxis(k as keyof FlavorAxes, e.detail.value)}
-                  onChange={e => setAxis(k as keyof FlavorAxes, e.detail.value)}
+                  onChange={value => setAxis(k, value)}
                 />
               </View>
             )

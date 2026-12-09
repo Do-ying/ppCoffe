@@ -283,7 +283,7 @@ export interface Bean {
   }
   process: 'washed' | 'natural' | 'honey' | 'anaerobic' | 'other'
   roastLevel: 'light' | 'medium' | 'medium_dark' | 'dark' | null
-  agtron?: number
+  agtron?: number | null
   /** ISO date */
   roastDate: string | null
   weightGrams: number

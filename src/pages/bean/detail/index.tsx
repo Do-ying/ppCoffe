@@ -8,6 +8,7 @@ import { BREW_METHODS } from '../../../domain/methods'
 import { roastedStock } from '../../../domain/stock'
 import { useResolvedTheme } from '../../../store/useTheme'
 import { usePeakWindows } from '../../../store/usePeakWindows'
+import { useRoasting } from '../../../store/useRoasting'
 import Icon from '../../../components/icon'
 import BackBar from '../../../components/back-bar'
 import PeakWindowEditor from '../../../components/peak-window'
@@ -32,6 +33,7 @@ const REST_EVENT_LABEL: Record<string, string> = {
 
 export default function BeanDetailPage() {
   const { themeClass } = useResolvedTheme()
+  const roastingEnabled = useRoasting(s => s.enabled)
   const router = Taro.useRouter()
   const queryClient = useQueryClient()
   const [failedCoverUrl, setFailedCoverUrl] = useState<string>()
@@ -94,7 +96,7 @@ export default function BeanDetailPage() {
   if (!bean) {
     return (
       <View className={`page ${themeClass}`}>
-        <BackBar fallback="/pages/bean/list/index" />
+        <BackBar fallback="/pages/home/index" />
         <View className="empty">没有找到这支豆子</View>
       </View>
     )
@@ -109,7 +111,7 @@ export default function BeanDetailPage() {
 
   return (
     <View className={`page ${themeClass}`}>
-      <BackBar fallback="/pages/bean/list/index" />
+      <BackBar fallback="/pages/home/index" />
       <View className="page__header">
         <Text className="eyebrow">BEAN</Text>
         <Text className="page__title">{bean.name}</Text>
@@ -288,7 +290,7 @@ export default function BeanDetailPage() {
         </View>
 
         {/* 烘焙批次 */}
-        {(bean.kind === 'green' || beanRoasts.length > 0) && <View className="block">
+        {((roastingEnabled && bean.kind === 'green') || beanRoasts.length > 0) && <View className="block">
           <View className="block__head">
             <Text className="section-title">烘焙批次</Text>
             <View className="block__actions">
@@ -298,7 +300,7 @@ export default function BeanDetailPage() {
               >
                 查看全部
               </Text>
-              {bean.kind === 'green' && <Text
+              {roastingEnabled && bean.kind === 'green' && <Text
                 className="mute"
                 onClick={() =>
                   Taro.navigateTo({ url: `/pages/roast/edit/index?beanId=${beanId}` })

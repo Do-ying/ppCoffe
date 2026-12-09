@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { View, Text, Input, Textarea, Image, Picker, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -7,11 +7,16 @@ import { ROAST_LEVEL_LABELS } from '../../../domain/types'
 import type { Bean, BeanKind } from '../../../domain/types'
 import { BEAN_PRESETS, catalogNames, sameCatalogName, type BeanPreset } from '../../../domain/beanPresets'
 import { calendarDate } from '../../../domain/rest'
+import type { BeanCardReading } from '../../../domain/beanCard'
 import { useResolvedTheme } from '../../../store/useTheme'
+import { useRoasting } from '../../../store/useRoasting'
 import { pickImages, type PickedImage } from '../../../platform/image'
 import { uploadCoverImage } from '../../../services/uploads'
+import { readBeanVisionConfig, recognizeBeanCard } from '../../../services/beanVision'
+import { chartPalette } from '../../../styles/colors'
 import BackBar from '../../../components/back-bar'
-import CatalogPicker, { optionsForNames } from './catalog'
+import CatalogPicker, { optionsForNames, optionForPreset } from './catalog'
+import BeanCardReview from './card-review'
 
 import './index.scss'
 
@@ -39,12 +44,20 @@ const KIND_LABELS: Record<BeanKind, string> = {
 }
 
 const KIND_HINTS: Record<BeanKind, string> = {
-  purchased_roasted: '购入即可冲煮 · 烘焙度与烘焙日期填在豆子这一层',
-  green: '按购入批次登记库存 · 可分多炉烘焙，每炉单独记录烘焙度与曲线'
+  purchased_roasted: '购入即可冲煮',
+  green: '按炉次记录烘焙'
+}
+
+function cardValue(field: keyof BeanCardReading, value: string | number): string {
+  if (field === 'kind') return KIND_LABELS[value as BeanKind]
+  if (field === 'process') return PROCESS_LABELS[value as Bean['process']]
+  if (field === 'roastLevel') return ROAST_LEVEL_LABELS[value as NonNullable<Bean['roastLevel']>]
+  return String(value)
 }
 
 export default function BeanEditPage() {
-  const { themeClass } = useResolvedTheme()
+  const { theme, themeClass } = useResolvedTheme()
+  const roastingEnabled = useRoasting(s => s.enabled)
   const router = Taro.useRouter()
   const id = router.params.id
 
@@ -57,6 +70,8 @@ export default function BeanEditPage() {
   const { data: library } = useQuery({ queryKey: ['beans'], queryFn: api.listBeans })
 
   const [catalogField, setCatalogField] = useState<CatalogField>()
+  const [cardReading, setCardReading] = useState<BeanCardReading>()
+  const recognizing = useRef(false)
   const [name, setName] = useState('')
   const [roaster, setRoaster] = useState('')
   const [country, setCountry] = useState('')
@@ -64,15 +79,16 @@ export default function BeanEditPage() {
   const [farm, setFarm] = useState('')
   const [altitude, setAltitude] = useState('')
   const [variety, setVariety] = useState('')
-  const [process, setProcess] = useState<Bean['process']>('washed')
-  const [roastLevel, setRoastLevel] = useState<Bean['roastLevel']>('light')
+  const [chosenProcess, setProcess] = useState<Bean['process'] | null>()
+  const [roastChoice, setRoastLevel] = useState<Bean['roastLevel']>()
   const [roastDate, setRoastDate] = useState('')
+  const [agtron, setAgtron] = useState('')
   const [weight, setWeight] = useState('200')
   const [remaining, setRemaining] = useState<string | undefined>()
   const [remainingEdited, setRemainingEdited] = useState(false)
   const [notes, setNotes] = useState('')
   /** 豆子类型：成品豆 / 生豆；旧数据为 undefined（待确认） */
-  const [kind, setKind] = useState<BeanKind | undefined>(undefined)
+  const [chosenKind, setKind] = useState<BeanKind>()
   /** 实付豆款（元）—— 展示用，保存时转成分 */
   const [purchaseCost, setPurchaseCost] = useState('')
   /** 封面图：保存前先上传，拿到对象键后再随表单提交 */
@@ -82,7 +98,14 @@ export default function BeanEditPage() {
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const coverUrl = pickedCover?.path ?? (removeExistingCover ? null : existing?.imageUrl)
-  const presets = [...(library?.items ?? []).filter(bean => bean.id !== id), ...BEAN_PRESETS]
+  const process = chosenProcess === undefined ? 'washed' : chosenProcess
+  const roastLevel = roastChoice === undefined ? 'light' : roastChoice
+  const kind = roastingEnabled ? chosenKind : existing?.kind ?? 'purchased_roasted'
+  const catalogPresets = [
+    ...(library?.items ?? []).filter(bean => bean.id !== id).map(preset => ({ key: `bean:${preset.id}`, preset })),
+    ...BEAN_PRESETS.map((preset, index) => ({ key: `preset:${index}`, preset }))
+  ]
+  const presets = catalogPresets.map(({ preset }) => preset)
   const countryPresets = country.trim() ? presets.filter(preset => sameCatalogName(preset.origin.country, country)) : []
   const matchingPresets = countryPresets.filter(preset => !region.trim() || sameCatalogName(preset.origin.region, region))
   const originOptions = {
@@ -104,8 +127,9 @@ export default function BeanEditPage() {
       setAltitude(found.origin.altitudeMasl == null ? '' : String(found.origin.altitudeMasl))
       setVariety(found.origin.variety || '')
       setProcess(found.process)
-      setRoastLevel(found.roastLevel ?? 'light')
+      setRoastLevel(found.roastLevel ?? null)
       setRoastDate(found.roastDate ?? '')
+      setAgtron(found.agtron == null ? '' : String(found.agtron))
       setWeight(String(found.weightGrams))
       setRemaining(String(found.remainingGrams ?? found.weightGrams))
       setNotes(found.notes || '')
@@ -126,20 +150,15 @@ export default function BeanEditPage() {
     }
   }
 
-  const applyOrigin = (origin: BeanPreset['origin']) => {
-    setCountry(origin.country)
-    setRegion(origin.region ?? '')
-    setFarm(origin.farm ?? '')
-    setAltitude(origin.altitudeMasl == null ? '' : String(origin.altitudeMasl))
-    setVariety(origin.variety ?? '')
-  }
-
   const applyPreset = async (preset?: BeanPreset) => {
     if (!preset) return
-    const previous = [country, region, farm, altitude, variety, process]
-    const next = [preset.origin.country, preset.origin.region, preset.origin.farm, preset.origin.altitudeMasl, preset.origin.variety, preset.process]
+    const origin = preset.origin
+    const nextAltitude = origin.altitudeMasl == null ? (preset.reference ? altitude : '') : String(origin.altitudeMasl)
+    const nextProcess = preset.process ?? chosenProcess ?? null
+    const previous = [country, region, farm, altitude, variety, chosenProcess]
+    const next = [origin.country, origin.region, origin.farm, nextAltitude, origin.variety, nextProcess]
     const changed = ['国家', '产区', '庄园', '海拔', '树种', '处理方式'].filter((_, i) =>
-      (i === 5 ? name.trim() || country.trim() : previous[i]) && String(previous[i] ?? '') !== String(next[i] ?? '')
+      previous[i] && String(previous[i]) !== String(next[i] ?? '')
     )
     if (changed.length) {
       const { confirm } = await Taro.showModal({
@@ -150,8 +169,12 @@ export default function BeanEditPage() {
       if (!confirm) return
     }
     if (!name.trim()) setName(preset.name)
-    applyOrigin(preset.origin)
-    setProcess(preset.process)
+    setCountry(origin.country)
+    setRegion(origin.region ?? '')
+    setFarm(origin.farm ?? '')
+    setAltitude(nextAltitude)
+    setVariety(origin.variety ?? '')
+    setProcess(nextProcess)
     setCatalogField(undefined)
   }
 
@@ -168,6 +191,60 @@ export default function BeanEditPage() {
     setRegion(value)
   }
 
+  const scanCard = async () => {
+    if (recognizing.current || saving) return
+    const config = readBeanVisionConfig()
+    if (!config.model) {
+      await Taro.navigateTo({ url: '/pages/settings/bean-vision/index' })
+      return
+    }
+    recognizing.current = true
+    let image: PickedImage | undefined
+    let message: string | undefined
+    try {
+      const [picked] = await pickImages(1)
+      image = picked
+      if (!image) return
+      Taro.showLoading({ title: '正在识别豆卡', mask: true })
+      const reading = await recognizeBeanCard(config, image)
+      setCardReading(roastingEnabled ? reading : { ...reading, kind: undefined })
+      if (!roastingEnabled && reading.kind === 'green' && kind !== 'green') {
+        message = '识别到生豆。如需按生豆录入，请先开启烘豆功能。'
+      }
+    } catch (error) {
+      message = error instanceof Error ? error.message : (error as { errMsg?: string })?.errMsg ?? '无法读取豆卡照片'
+    } finally {
+      if (image) {
+        Taro.hideLoading()
+        if (image.path.startsWith('blob:')) URL.revokeObjectURL(image.path)
+      }
+      recognizing.current = false
+    }
+    if (message && !/cancel/i.test(message)) void Taro.showToast({ title: message, icon: 'none' })
+  }
+
+  const applyCard = (reading: BeanCardReading) => {
+    if (reading.name) setName(reading.name)
+    if (reading.kind) setKind(reading.kind)
+    if (reading.country) changeCountry(catalogNames(reading.country)[0])
+    if (reading.region) changeRegion(catalogNames(reading.region)[0])
+    if (reading.farm) setFarm(catalogNames(reading.farm)[0])
+    if (reading.variety) setVariety(catalogNames(reading.variety)[0])
+    if (reading.altitudeMasl != null) setAltitude(String(reading.altitudeMasl))
+    if (reading.process || chosenProcess === undefined) setProcess(reading.process ?? null)
+    if (reading.roaster) setRoaster(reading.roaster)
+    if ((roastingEnabled ? reading.kind ?? kind : kind) !== 'green') {
+      if (reading.roastLevel || roastChoice === undefined) setRoastLevel(reading.roastLevel ?? null)
+      if (reading.roastDate) setRoastDate(reading.roastDate)
+      if (reading.agtron != null) setAgtron(String(reading.agtron))
+    }
+    if (reading.weightGrams != null) setWeight(String(reading.weightGrams))
+    const recognizedNotes = reading.notes
+    if (recognizedNotes) setNotes(current =>
+      current.includes(recognizedNotes) ? current : [current, recognizedNotes].filter(value => value.trim()).join('\n'))
+    setCardReading(undefined)
+  }
+
   const removeCover = () => {
     setPickedCover(undefined)
     setUploadedCover(undefined)
@@ -182,6 +259,10 @@ export default function BeanEditPage() {
     }
     if (!kind) {
       Taro.showToast({ title: '请选择豆子类型', icon: 'none' })
+      return
+    }
+    if (!process) {
+      Taro.showToast({ title: '请选择处理方式，未知可选「其他」', icon: 'none' })
       return
     }
     const grams = Number(weight)
@@ -207,6 +288,11 @@ export default function BeanEditPage() {
       Taro.showToast({ title: '海拔请填写整数米', icon: 'none' })
       return
     }
+    const agtronValue = kind === 'purchased_roasted' && agtron.trim() ? Number(agtron) : null
+    if (agtronValue !== null && (!Number.isSafeInteger(agtronValue) || agtronValue < 0)) {
+      Taro.showToast({ title: 'Agtron 请填写非负整数', icon: 'none' })
+      return
+    }
 
     const payload: Partial<Bean> = {
       name: name.trim(),
@@ -223,6 +309,7 @@ export default function BeanEditPage() {
       // 生豆的烘焙度与烘焙日期按炉填写，这一层留空
       roastLevel: kind === 'green' ? undefined : roastLevel,
       roastDate: kind === 'green' ? null : roastDate || null,
+      agtron: agtronValue,
       weightGrams: grams,
       ...(countingStock && { remainingGrams }),
       purchaseCostCents: costCents,
@@ -256,20 +343,29 @@ export default function BeanEditPage() {
   if (id && !loaded) {
     return (
       <View className={`page bean-edit ${themeClass}`}>
-        <BackBar fallback="/pages/bean/list/index" />
+        <BackBar fallback="/pages/home/index" />
         <Text>{isError ? '读取豆子失败' : '加载中…'}</Text>
+      </View>
+    )
+  }
+
+  if (cardReading) {
+    return (
+      <View className={`page bean-edit ${themeClass}`}>
+        <BeanCardReview reading={cardReading} display={cardValue} color={chartPalette(theme).signal}
+          current={{ name, kind: kind && KIND_LABELS[kind], country, region, farm, variety, roaster, roastDate, agtron,
+            weightGrams: id || weight !== '200' ? weight : undefined, altitudeMasl: altitude, notes,
+            process: chosenProcess ? PROCESS_LABELS[chosenProcess] : undefined,
+            roastLevel: roastChoice ? ROAST_LEVEL_LABELS[roastChoice] : undefined }}
+          onApply={applyCard} onCancel={() => setCardReading(undefined)} />
       </View>
     )
   }
 
   if (catalogField) {
     const label = catalogField === 'preset' ? '豆子资料库' : catalogField === 'variety' ? '树种' : ORIGIN_FIELDS[catalogField]
-    const options = catalogField === 'preset' ? presets.map((preset, index) => ({
-      value: String(index),
-      names: [preset.name, [preset.origin.country, preset.origin.region, preset.origin.farm].filter(Boolean).join(' · '),
-        ...catalogNames(preset.origin.country), ...catalogNames(preset.origin.region ?? '')]
-    })) : catalogField === 'variety'
-      ? optionsForNames(presets.map(preset => preset.origin.variety ?? '').concat(['卡杜艾', '波旁', '瑰夏', '74158']))
+    const options = catalogField === 'preset' ? catalogPresets.map(({ key, preset }) => optionForPreset(key, preset)) : catalogField === 'variety'
+      ? optionsForNames([...presets.map(preset => preset.origin.variety ?? ''), '波旁'])
       : originOptions[catalogField]
     const value = catalogField === 'preset' ? undefined : catalogField === 'variety' ? variety : originValues[catalogField]
     return (
@@ -285,7 +381,7 @@ export default function BeanEditPage() {
           onCancel={() => setCatalogField(undefined)}
           onConfirm={selection => {
             if (catalogField === 'preset') {
-              void applyPreset(presets[Number(selection)])
+              void applyPreset(catalogPresets.find(entry => entry.key === selection)?.preset)
               return
             }
             if (catalogField === 'country') changeCountry(selection)
@@ -301,13 +397,30 @@ export default function BeanEditPage() {
 
   return (
     <View className={`page bean-edit ${themeClass}`}>
-      <BackBar fallback="/pages/bean/list/index" />
+      <BackBar fallback="/pages/home/index" />
       <View className="page__header">
         <Text className="eyebrow">{id ? 'EDIT BEAN' : 'NEW BEAN'}</Text>
         <Text className="page__title">{id ? '编辑豆子' : '添加豆子'}</Text>
       </View>
 
       <View className="page__body">
+        <Button className="catalog-entry" onClick={() => void scanCard()}>识别豆卡 <Text>›</Text></Button>
+        <Button className="catalog-entry" onClick={() => setCatalogField('preset')}>从豆子资料库带入 <Text>›</Text></Button>
+
+        {roastingEnabled && <View className="block">
+          <Text className="section-title">豆子类型</Text>
+          <View className="bean-choice-grid" ariaRole="radiogroup" ariaLabel="豆子类型">
+            {KINDS.map(option => (
+              <Button key={option} className={`bean-choice bean-choice--kind${kind === option ? ' bean-choice--selected' : ''}`}
+                ariaRole="radio" ariaChecked={kind === option} onClick={() => setKind(option)}>
+                <Text>{KIND_LABELS[option]}</Text>
+                <Text className="bean-choice__hint">{KIND_HINTS[option]}</Text>
+              </Button>
+            ))}
+          </View>
+          {id && !kind && <Text className="param__hint warn">这支豆子还没有确认类型，确认后才能记录冲煮与烘焙</Text>}
+        </View>}
+
         <View className="block">
           <Text className="section-title">基本信息</Text>
           <View className="form">
@@ -331,8 +444,6 @@ export default function BeanEditPage() {
             </View>
           </View>
         </View>
-
-        <Button className="catalog-entry" onClick={() => setCatalogField('preset')}>从豆子资料库带入 <Text>›</Text></Button>
 
         <View className="block">
           <Text className="section-title">产地</Text>
@@ -358,7 +469,7 @@ export default function BeanEditPage() {
             <View className="form__row">
               <Text className="form__label">处理方式</Text>
               <Picker className="catalog-field__value" mode="selector" range={PROCESSES.map(value => PROCESS_LABELS[value])} onChange={e => setProcess(PROCESSES[Number(e.detail.value)])}>
-                <Text>{PROCESS_LABELS[process]} <Text className="signal">›</Text></Text>
+                <Text>{process ? PROCESS_LABELS[process] : '请选择'} <Text className="signal">›</Text></Text>
               </Picker>
             </View>
             <View className="form__row">
@@ -374,33 +485,6 @@ export default function BeanEditPage() {
               </Picker>
             </View>
           </View>
-          {kind !== 'green' && <View className="chips">
-            {ROASTS.map(r => <View key={r} className={roastLevel === r ? 'tag tag--active' : 'tag'} onClick={() => setRoastLevel(r)}>
-              {ROAST_LEVEL_LABELS[r]}
-            </View>)}
-          </View>}
-        </View>
-
-        {/* 豆子类型：先选类型，再显示对应字段 */}
-        <View className="block">
-          <Text className="section-title">豆子类型</Text>
-          <View className="chips">
-            {KINDS.map(k => (
-              <View
-                key={k}
-                className={kind === k ? 'tag tag--active' : 'tag'}
-                onClick={() => setKind(k)}
-              >
-                {KIND_LABELS[k]}
-              </View>
-            ))}
-          </View>
-          {kind && <Text className="param__hint mute">{KIND_HINTS[kind]}</Text>}
-          {id && !kind && (
-            <Text className="param__hint warn">
-              这支豆子还没有确认类型，确认后才能记录冲煮与烘焙
-            </Text>
-          )}
         </View>
 
         <View className="block">
@@ -475,9 +559,22 @@ export default function BeanEditPage() {
         </View>
 
         <View className="block">
-          <Text className="section-title">烘焙信息</Text>
+          <Text className="section-title">{kind === 'purchased_roasted' ? '烘焙信息' : '豆子备注'}</Text>
+          {kind === 'purchased_roasted' && (
+            <View className="bean-roast-options">
+              <Text className="form__label">烘焙度</Text>
+              <View className="bean-choice-grid" ariaRole="radiogroup" ariaLabel="烘焙度">
+                {ROASTS.map(level => (
+                  <Button key={level} className={`bean-choice${roastLevel === level ? ' bean-choice--selected' : ''}`}
+                    ariaRole="radio" ariaChecked={roastLevel === level} onClick={() => setRoastLevel(level)}>
+                    {ROAST_LEVEL_LABELS[level]}
+                  </Button>
+                ))}
+              </View>
+            </View>
+          )}
           <View className="form">
-            {kind !== 'green' && (
+            {kind === 'purchased_roasted' && <>
               <View className="form__row">
                 <Text className="form__label">烘焙日期</Text>
                 <Picker className="bean-edit__date" mode="date" value={roastDate || todayString} onChange={e => setRoastDate(String(e.detail.value))}>
@@ -485,7 +582,11 @@ export default function BeanEditPage() {
                 </Picker>
                 {roastDate && <Text className="bean-edit__picker dim" onClick={() => setRoastDate('')}>清空</Text>}
               </View>
-            )}
+              <View className="form__row">
+                <Text className="form__label">Agtron</Text>
+                <Input className="form__input" type="number" placeholder="可选" value={agtron} onInput={e => setAgtron(e.detail.value)} />
+              </View>
+            </>}
             <View className="form__row form__row--block">
               <Text className="form__label">备注</Text>
               <Textarea
@@ -496,11 +597,11 @@ export default function BeanEditPage() {
               />
             </View>
           </View>
-          <Text className="param__hint mute">
+          {kind && <Text className="param__hint mute">
             {kind === 'green'
               ? '生豆的烘焙曲线记录在具体的烘焙批次上'
               : '烘焙日期决定养豆期提示，留空则显示「烘焙日期未知」'}
-          </Text>
+          </Text>}
         </View>
 
         <View className="actions">

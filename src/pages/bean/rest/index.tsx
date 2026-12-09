@@ -105,7 +105,7 @@ export default function BeanRestPage() {
 
   return (
     <View className={`page ${themeClass}`}>
-      <BackBar fallback="/pages/bean/list/index" />
+      <BackBar fallback="/pages/home/index" />
       <View className="page__header">
         <Text className="eyebrow">REST EVENT</Text>
         <Text className="page__title">养豆事件</Text>

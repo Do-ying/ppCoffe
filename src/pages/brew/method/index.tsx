@@ -35,7 +35,7 @@ function methodSignature(m: (typeof BREW_METHODS)[number]) {
 export default function MethodPage() {
   const { theme, themeClass } = useResolvedTheme()
   const router = Taro.useRouter()
-  const [fromHome] = useState(router.params.from === 'home')
+  const [chooseBeanNext] = useState(router.params.from === 'home' || router.params.from === 'records')
   const advancing = useRef(false)
   const axisColors = chartPalette(theme).axis
 
@@ -52,7 +52,7 @@ export default function MethodPage() {
     if (advancing.current) return
     advancing.current = true
     try {
-      if (fromHome) await Taro.navigateTo({ url: `/pages/brew/bean/index?method=${id}` })
+      if (chooseBeanNext) await Taro.navigateTo({ url: `/pages/brew/bean/index?method=${id}` })
       else await openBrewSetup(id)
     } finally {
       advancing.current = false
@@ -66,7 +66,7 @@ export default function MethodPage() {
         <Text className="eyebrow">BREW METHOD</Text>
         <Text className="page__title">选择冲煮方式</Text>
         <Text className="dim method-sub">
-          {fromHome ? '先选冲煮方式，再选这杯用的豆子' : '选择这杯咖啡的冲煮方式'}
+          {chooseBeanNext ? '先选冲煮方式，再选这杯用的豆子' : '选择这杯咖啡的冲煮方式'}
         </Text>
       </View>
 

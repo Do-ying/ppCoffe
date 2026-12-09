@@ -46,12 +46,6 @@ export const THEME_MODE_LABELS: Record<ThemeMode, string> = {
   auto: '跟随系统'
 }
 
-export const THEME_MODE_HINTS: Record<ThemeMode, string> = {
-  dark: '炭灰底与银灰文字',
-  light: '雾白底与炭黑文字',
-  auto: '随系统深浅色自动切换'
-}
-
 function detectSystemTheme(): ResolvedTheme {
   try {
     if (process.env.TARO_ENV === 'h5') {

@@ -1,0 +1,52 @@
+@import '../../../styles/parts.scss';
+
+.vision-settings .form {
+  border-radius: var(--r-card);
+}
+
+.vision-settings .form__input {
+  height: 76rpx;
+}
+
+.vision-settings .btn--primary {
+  width: 100%;
+  color: var(--on-signal);
+  border-radius: var(--r-lg);
+}
+
+.vision-model__head,
+.vision-model__choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.vision-settings .vision-model__fetch {
+  width: auto;
+  margin: 0;
+  padding: 0 var(--sp-2);
+  min-height: 44PX;
+  border-radius: var(--r-md);
+  color: var(--signal);
+  background: var(--signal-soft);
+  font-size: var(--fs-sm);
+}
+
+.vision-model__fetch::after { border: 0; }
+
+.vision-model__choice {
+  margin-top: var(--sp-1);
+  min-height: 44PX;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow-wrap: anywhere;
+}
+
+.vision-model__status {
+  display: block;
+  margin-top: var(--sp-1);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}

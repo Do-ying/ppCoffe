@@ -20,7 +20,8 @@ export default defineAppConfig({
     'pages/equipment/list/index',
     'pages/equipment/edit/index',
     'pages/curve/index/index',
-    'pages/settings/index'
+    'pages/settings/index',
+    'pages/settings/bean-vision/index'
   ],
   window: {
     backgroundTextStyle: 'dark',
@@ -48,10 +49,10 @@ export default defineAppConfig({
         selectedIconPath: 'assets/tabbar/equipment-active.png'
       },
       {
-        pagePath: 'pages/bean/list/index',
-        text: '豆仓',
-        iconPath: 'assets/tabbar/bean-normal.png',
-        selectedIconPath: 'assets/tabbar/bean-active.png'
+        pagePath: 'pages/brew/list/index',
+        text: '记录',
+        iconPath: 'assets/tabbar/log-normal.png',
+        selectedIconPath: 'assets/tabbar/log-active.png'
       }
     ]
   }

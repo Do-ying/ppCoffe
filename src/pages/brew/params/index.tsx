@@ -1,20 +1,19 @@
 import { useMemo } from 'react'
-import { View, Text, Slider, Input, Button } from '@tarojs/components'
+import { View, Text, Input, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery } from '@tanstack/react-query'
 import { clockText } from '../../../domain/brewGuide'
 import { METHOD_MAP, calcRatio, validateParams } from '../../../domain/methods'
 import { useBrewDraft } from '../../../store/useBrewDraft'
 import { api } from '../../../services'
-import { chartPalette } from '../../../styles/colors'
+import RangeSlider from '../../../components/range-slider'
 
 import './index.scss'
 import { useResolvedTheme } from '../../../store/useTheme'
 import BackBar from '../../../components/back-bar'
 
 export default function ParamsPage() {
-  const { theme, themeClass } = useResolvedTheme()
-  const palette = chartPalette(theme)
+  const { themeClass } = useResolvedTheme()
   const draft = useBrewDraft(s => s.draft)
   const setParam = useBrewDraft(s => s.setParam)
   const method = METHOD_MAP[draft.methodId]
@@ -47,6 +46,7 @@ export default function ParamsPage() {
   }
 
   const ratioSpec = method.params.ratio
+  const doseRange = method.params.doseGrams?.range
   const ratioIssue = issues.find(i => i.field === 'ratio')
 
   return (
@@ -92,11 +92,17 @@ export default function ParamsPage() {
                 ['waterGrams', '总水量', 'g'],
                 ['temperature', '水温', '℃']
               ] as const).map(([key, label, unit]) => (
-                <View className="list-row" key={key}>
-                  <Text>{label}</Text>
-                  <Input className="brew-plan-field" aria-label={label} type="digit" value={String(draft.params[key] || '')}
-                    onInput={event => setParam(key, Number(event.detail.value))} />
-                  <Text className="dim">{unit}</Text>
+                <View className="brew-plan-entry" key={key}>
+                  <View className="list-row">
+                    <Text>{label}</Text>
+                    <Input className="brew-plan-field" aria-label={label} type="digit" value={String(draft.params[key] || '')}
+                      onInput={event => setParam(key, Number(event.detail.value))} />
+                    <Text className="dim">{unit}</Text>
+                  </View>
+                  {key === 'doseGrams' && doseRange && <View className="brew-plan-entry__range">
+                    <RangeSlider className="brew-plan-dose" label="粉量（克）" min={doseRange[0]} max={doseRange[1]}
+                      value={draft.params.doseGrams} onChange={grams => setParam('doseGrams', grams)} />
+                  </View>}
                 </View>
               ))}
             </View>
@@ -123,18 +129,13 @@ export default function ParamsPage() {
                   </View>
                   {spec.range && (
                     <>
-                      <Slider
+                      <RangeSlider
                         className="param__slider"
+                        label={spec.label}
                         min={spec.range[0]}
                         max={spec.range[1]}
-                        step={spec.key === 'temperature' ? 1 : 1}
                         value={num}
-                        activeColor={palette.signal}
-                        backgroundColor={palette.lineStrong}
-                        blockColor={palette.signal}
-                        blockSize={16}
-                        onChanging={e => setParam(spec.key as never, e.detail.value)}
-                        onChange={e => setParam(spec.key as never, e.detail.value)}
+                        onChange={value => setParam(spec.key as never, value)}
                       />
                       <Text className="param__range mono">
                         {spec.range[0]} – {spec.range[1]} {spec.unit ?? ''}
