@@ -1,3 +1,4 @@
+import ActionBar from '../../../components/action-bar'
 import { useEffect, useState } from 'react'
 import { View, Text, Input, Textarea, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
@@ -207,7 +208,7 @@ export default function EquipmentEditPage() {
           </View>
         )}
 
-        <View className="actions">
+        <ActionBar>
           <View className="btn btn--primary" onClick={saving || choosingImage ? undefined : save}>
             {saving ? '保存中…' : '保存'}
           </View>
@@ -216,7 +217,7 @@ export default function EquipmentEditPage() {
               删除器具
             </View>
           )}
-        </View>
+        </ActionBar>
       </View>
     </View>
   )

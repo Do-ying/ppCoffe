@@ -1,0 +1,230 @@
+{
+  "orange": {
+    "labelEn": "Sweet orange",
+    "description": "明显的甜橙香，甜而不腻，闻起来很舒服。"
+  },
+  "mandarin": {
+    "labelEn": "Mandarin",
+    "description": "清甜多汁，带有柔和的柑橘香，果皮气息轻盈。"
+  },
+  "wogan": {
+    "labelEn": "Wogan citrus",
+    "description": "果香饱满，甜感明亮，带轻柔果酸。"
+  },
+  "lemon": {
+    "labelEn": "Lemon",
+    "description": "清新明亮，带细致的柠檬皮香，酸感清晰。"
+  },
+  "bergamot": {
+    "labelEn": "Bergamot",
+    "description": "柑橘皮的清香中带一点花香，尾段微苦。"
+  },
+  "lime": {
+    "labelEn": "Lime",
+    "description": "像刚切开的青柠，果皮清香，酸感鲜明。"
+  },
+  "jasmine": {
+    "labelEn": "Jasmine",
+    "description": "轻柔的白花香，清新细腻，带淡淡花蜜感。"
+  },
+  "rose": {
+    "labelEn": "Rose",
+    "description": "柔和的玫瑰花瓣香，带一点甜润的花香。"
+  },
+  "chamomile": {
+    "labelEn": "Chamomile",
+    "description": "淡雅的干花香，带类似洋甘菊茶的柔和气息。"
+  },
+  "lavender": {
+    "labelEn": "Lavender",
+    "description": "带草本气息的花香，芳香鲜明，尾韵悠长。"
+  },
+  "honeysuckle": {
+    "labelEn": "Honeysuckle",
+    "description": "清甜的白花香，带轻柔花蜜般的气息。"
+  },
+  "jasmine_heavy": {
+    "labelEn": "Gardenia",
+    "description": "饱满的栀子花香，浓郁柔润，带奶甜感。"
+  },
+  "blueberry": {
+    "labelEn": "Blueberry",
+    "description": "柔和的蓝莓果香，带成熟浆果的甜感与细致果酸。"
+  },
+  "raspberry": {
+    "labelEn": "Raspberry",
+    "description": "鲜活的红色浆果香，酸甜明亮，带轻微果籽感。"
+  },
+  "strawberry": {
+    "labelEn": "Strawberry",
+    "description": "甜润的草莓香，带鲜果或果酱般的甜感。"
+  },
+  "blackberry": {
+    "labelEn": "Blackberry",
+    "description": "浓郁的深色浆果香，酸甜饱满，尾段略带果皮气息。"
+  },
+  "peach": {
+    "labelEn": "Peach",
+    "description": "柔和的桃子香，像成熟桃肉，甜润多汁。"
+  },
+  "apricot": {
+    "labelEn": "Apricot",
+    "description": "成熟杏子的酸甜香气，带一点果干感。"
+  },
+  "plum": {
+    "labelEn": "Plum",
+    "description": "李子的酸甜气息，果肉香清晰，带轻微果皮感。"
+  },
+  "mango": {
+    "labelEn": "Mango",
+    "description": "成熟芒果般浓郁的热带果香，甜感饱满。"
+  },
+  "passionfruit": {
+    "labelEn": "Passion fruit",
+    "description": "鲜明的百香果香，酸香活泼，带热带水果气息。"
+  },
+  "pineapple": {
+    "labelEn": "Pineapple",
+    "description": "菠萝般清亮的酸甜香，带成熟果汁的气息。"
+  },
+  "wine": {
+    "labelEn": "Wine",
+    "description": "类似红酒的果香与发酵香，带成熟葡萄气息。"
+  },
+  "vinegar": {
+    "labelEn": "Vinegar",
+    "description": "挥发性的醋酸气息，酸感尖锐，留意与清新果酸的区别。"
+  },
+  "kombucha": {
+    "labelEn": "Kombucha",
+    "description": "茶香与发酵果酸交织，带轻微酵香。"
+  },
+  "sour_sharp": {
+    "labelEn": "Sharp sour",
+    "description": "酸感集中而尖锐，甜感衬托较少。"
+  },
+  "sour_acetous": {
+    "labelEn": "Acetic",
+    "description": "类似醋的酸香，挥发感鲜明，尾段带刺激感。"
+  },
+  "green_tea": {
+    "labelEn": "Green tea",
+    "description": "清新的绿茶香，带嫩叶气息，尾段有轻微茶感。"
+  },
+  "herbal": {
+    "labelEn": "Herbal",
+    "description": "类似新鲜草本植物的清香，略带清凉感。"
+  },
+  "vegetal": {
+    "labelEn": "Fresh grass",
+    "description": "像刚剪过的青草，青绿气息直接而鲜明。"
+  },
+  "earthy": {
+    "labelEn": "Earthy",
+    "description": "类似潮湿土壤的气息，沉稳、厚重。"
+  },
+  "woody": {
+    "labelEn": "Woody",
+    "description": "类似干燥木材的气息，木质感明显。"
+  },
+  "papery": {
+    "labelEn": "Papery",
+    "description": "类似干纸板或纸张的气息，香气略显干燥。"
+  },
+  "moldy": {
+    "labelEn": "Musty",
+    "description": "类似受潮物品的霉陈气息，带闷湿感。"
+  },
+  "toast": {
+    "labelEn": "Toast",
+    "description": "类似烤面包表皮的香气，温暖，略带焦甜。"
+  },
+  "toasted": {
+    "labelEn": "Toasted nuts",
+    "description": "类似烤坚果的香气，带温暖的烘烤甜香。"
+  },
+  "cereal": {
+    "labelEn": "Cereal",
+    "description": "类似麦片或谷物的香气，柔和，带粮食甜感。"
+  },
+  "smoky": {
+    "labelEn": "Smoky",
+    "description": "类似烟熏的气息，烘烤感鲜明，余味较长。"
+  },
+  "burnt": {
+    "labelEn": "Burnt",
+    "description": "明显的焦煳气息，带炭化感与焦苦余味。"
+  },
+  "pipe_tobacco": {
+    "labelEn": "Pipe tobacco",
+    "description": "类似干烟草的香气，带木质与烟熏气息。"
+  },
+  "cinnamon": {
+    "labelEn": "Cinnamon",
+    "description": "温暖的肉桂香，带木质甜香，略有辛感。"
+  },
+  "clove": {
+    "labelEn": "Clove",
+    "description": "浓郁的丁香香气，辛香清晰，余味悠长。"
+  },
+  "cardamom": {
+    "labelEn": "Cardamom",
+    "description": "芳香清新的豆蔻气息，带草本与清凉感。"
+  },
+  "nutmeg": {
+    "labelEn": "Nutmeg",
+    "description": "温暖的肉豆蔻香，略带木质、甜润的辛香。"
+  },
+  "pepper": {
+    "labelEn": "Pepper",
+    "description": "类似胡椒的干燥辛香，带轻微刺激感。"
+  },
+  "anise": {
+    "labelEn": "Anise",
+    "description": "类似茴香的甜辛香，带草本气息。"
+  },
+  "almond": {
+    "labelEn": "Almond",
+    "description": "柔和的杏仁香，带坚果皮的轻微苦甜感。"
+  },
+  "hazelnut": {
+    "labelEn": "Hazelnut",
+    "description": "温暖的榛果香，带烘烤坚果的甜润感。"
+  },
+  "peanut": {
+    "labelEn": "Peanut",
+    "description": "类似花生的坚果香，柔和、厚实。"
+  },
+  "chocolate": {
+    "labelEn": "Chocolate",
+    "description": "类似巧克力的可可香，苦甜交织，口感圆润。"
+  },
+  "cocoa_powder": {
+    "labelEn": "Cocoa powder",
+    "description": "干燥的可可粉香，苦香较清晰，甜感较克制。"
+  },
+  "caramel": {
+    "labelEn": "Caramel",
+    "description": "像融化的焦糖，温暖甜香中带轻微烘烤感。"
+  },
+  "honey": {
+    "labelEn": "Honey",
+    "description": "柔和的蜂蜜甜香，带花蜜般的圆润气息。"
+  },
+  "maple": {
+    "labelEn": "Maple syrup",
+    "description": "类似枫糖浆的浓甜香，带温暖木质气息。"
+  },
+  "brown_sugar": {
+    "labelEn": "Brown sugar",
+    "description": "像红糖的浓甜香，带轻微糖蜜和焦糖气息。"
+  },
+  "molasses": {
+    "labelEn": "Molasses",
+    "description": "浓郁深沉的糖蜜香，带轻微焦甜与成熟感。"
+  },
+  "vanilla": {
+    "labelEn": "Vanilla",
+    "description": "柔和的香草香，带奶甜般温润、细腻的气息。"
+  }
+}

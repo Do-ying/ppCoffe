@@ -1,3 +1,4 @@
+import ActionBar from '../../../components/action-bar'
 import { useState } from 'react'
 import { View, Text, Textarea } from '@tarojs/components'
 import Taro from '@tarojs/taro'
@@ -154,7 +155,7 @@ export default function BeanRestPage() {
           </View>
         </View>
 
-        <View className="actions">
+        <ActionBar>
           <View
             className={saving ? 'btn btn--primary btn--disabled' : 'btn btn--primary'}
             onClick={saving || !bean?.kind ? undefined : save}
@@ -162,7 +163,7 @@ export default function BeanRestPage() {
             {saving ? '保存中…' : editing ? '保存更正' : '登记事件'}
           </View>
           {editing && <View className="btn btn--ghost" onClick={cancelEdit}>取消更正</View>}
-        </View>
+        </ActionBar>
 
         {/* 历史事件 */}
         {events.length ? (

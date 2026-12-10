@@ -11,6 +11,8 @@ from flask import Blueprint, current_app
 from ..domain import roast as roast_domain
 from ..domain.flavor import load_flavor_wheel
 from ..domain.methods import load_methods
+from ..extensions import db
+from ..models import FlavorCategory
 from ..envelope import ok
 from ..services import cache
 
@@ -30,7 +32,8 @@ def flavor_wheel():
     """SCA 风味轮词库。"""
     ttl = current_app.config.get("CACHE_TTL_METADATA", 3600)
     data = cache.cached("flavor-wheel", "all", load_flavor_wheel, ttl)
-    return ok(data)
+    rows = db.session.query(FlavorCategory).order_by(FlavorCategory.position).all()
+    return ok({**data, "categories": [row.payload for row in rows] if rows else data["categories"]})
 
 
 @bp.get("/roast-phases")

@@ -1,3 +1,4 @@
+import ActionBar from '../action-bar'
 import { useState } from 'react'
 import { Button, Input, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
@@ -61,7 +62,7 @@ export default function PeakWindowEditor({ beanId, onSaved }: { beanId?: string;
         </View>
       )}
       <Text className="peak-editor__hint dim">烘焙当天为第 0 天。</Text>
-      <Button className="peak-editor__save" onClick={save}>{beanId ? '保存豆子设置' : '保存默认设置'}</Button>
+      <ActionBar><Button className="btn btn--primary peak-editor__save" onClick={save}>{beanId ? '保存豆子设置' : '保存默认设置'}</Button></ActionBar>
     </View>
   )
 }

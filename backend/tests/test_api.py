@@ -111,6 +111,28 @@ def test_flavor_wheel(client):
     assert len(body["data"]["categories"]) == 9
 
 
+def test_flavor_guidance_and_catalog_persist(client, app):
+    from app.models import FlavorCategory
+    from app.services.migrations import run_migrations
+
+    with app.app_context():
+        run_migrations()
+        run_migrations()
+        assert _db.session.query(FlavorCategory).count() == 9
+
+    status, body = call(client, "POST", "/api/v1/beans", {
+        "name": "风味测试", "origin": {"country": "埃塞俄比亚"},
+        "process": "washed", "weightGrams": 200, "remainingGrams": 200,
+        "kind": "purchased_roasted", "roastLevel": "light", "roastDate": "2026-11-10",
+        "flavorGuidance": [{"id": "orange", "label": "甜橙", "category": "fruity"}],
+    })
+    assert status == 201
+    bean_id = body["data"]["id"]
+    status, body = call(client, "GET", f"/api/v1/beans/{bean_id}")
+    assert status == 200
+    assert body["data"]["flavorGuidance"][0]["id"] == "orange"
+
+
 def test_roast_phases(client):
     status, body = call(client, "GET", "/api/v1/roast-phases")
     assert status == 200

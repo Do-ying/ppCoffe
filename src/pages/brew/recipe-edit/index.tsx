@@ -1,3 +1,4 @@
+import ActionBar from '../../../components/action-bar'
 import { useRef, useState } from 'react'
 import { Button, Input, Picker, Text, Textarea, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
@@ -189,10 +190,10 @@ function RecipeForm({ source, editing, methodId }: { source?: Recipe; editing: b
         <View><Text>步骤加水 / 总水量</Text><Text className={`recipe-edit__total${grams !== Number(water) ? ' warn' : ''}`}>{grams} / {water || '—'} g</Text></View>
       </View>
       <Textarea aria-label="方案说明" className="recipe-edit__notes" value={notes} maxlength={500} placeholder="方案说明（可选）" onInput={e => setNotes(e.detail.value)} />
-      <View className="actions recipe-edit__actions">
+      <ActionBar className="actions recipe-edit__actions">
         <Button className="btn btn--primary" disabled={busy} onClick={() => void save()}>{busy ? '处理中…' : '保存方案'}</Button>
         {editing && <Button className="btn btn--ghost danger" disabled={busy} onClick={() => void remove()}>删除方案</Button>}
-      </View>
+      </ActionBar>
     </View>
   )
 }

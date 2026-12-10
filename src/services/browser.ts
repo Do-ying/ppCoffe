@@ -1,3 +1,4 @@
+import { FLAVOR_CATEGORIES } from '../domain/flavor'
 import { createCoffeeHandler, type CoffeeData } from '../mock/db'
 import type { RequestOptions, Transport } from './http'
 
@@ -20,10 +21,12 @@ function nextId(prefix: string) {
 
 function openDatabase() {
   connection ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const opening = indexedDB.open('ppcoffe-browser', 1)
+    const opening = indexedDB.open('ppcoffe-browser', 2)
     opening.onupgradeneeded = () => {
-      opening.result.createObjectStore('records')
-      opening.result.createObjectStore('photos', { keyPath: 'key' })
+      if (!opening.result.objectStoreNames.contains('records')) opening.result.createObjectStore('records')
+      if (!opening.result.objectStoreNames.contains('photos')) opening.result.createObjectStore('photos', { keyPath: 'key' })
+      const flavors = opening.result.createObjectStore('flavorCategories', { keyPath: 'id' })
+      FLAVOR_CATEGORIES.forEach(category => flavors.put(category))
     }
     opening.onsuccess = () => {
       opening.result.onversionchange = () => { opening.result.close(); connection = undefined }
@@ -38,7 +41,7 @@ function openDatabase() {
 async function transaction<T>(write: boolean, run: (tx: IDBTransaction, done: (value: T) => void, fail: (error: unknown) => void) => void): Promise<T> {
   const db = await openDatabase()
   return new Promise<T>((resolve, reject) => {
-    const tx = db.transaction(['records', 'photos'], write ? 'readwrite' : 'readonly')
+    const tx = db.transaction(['records', 'photos', 'flavorCategories'], write ? 'readwrite' : 'readonly')
     let value: T
     tx.oncomplete = () => resolve(value)
     tx.onabort = () => reject(tx.error ?? new Error('无法保存到浏览器'))
@@ -82,10 +85,12 @@ export const browserTransport: Transport = {
     const result = await transaction<T>(write, (tx, done, fail) => {
       const records = tx.objectStore('records')
       const photos = tx.objectStore('photos')
+      const flavors = tx.objectStore('flavorCategories').getAll()
       const stored = records.get('snapshot')
       stored.onsuccess = () => {
         try {
           const snapshot: CoffeeData = stored.result ?? empty()
+          snapshot.flavorCategories = flavors.result ?? FLAVOR_CATEGORIES
           const data = upload && blob ? { ...upload, dataUri: filePrefix + upload.filename, sizeBytes: blob.size }
             : mapUrls(options.data, url => keys.has(url) ? filePrefix + keys.get(url) : url)
           const response = createCoffeeHandler(snapshot, nextId)

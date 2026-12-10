@@ -28,6 +28,7 @@ _ADDED_COLUMNS: Dict[str, List[tuple]] = {
     "beans": [
         ("kind", "VARCHAR(24)", "豆子类型 purchased_roasted/green，NULL 表示待确认"),
         ("purchase_cost_cents", "INTEGER", "实付豆款(分)，NULL 表示未填写采购价"),
+        ("flavor_guidance", "JSON", "豆子风味指导"),
         ("stock_base_grams", "FLOAT", "盘点时的余量加上已记账粉量(g)"),
     ],
     "brews": [("stock_tracked", "BOOLEAN", "计入成品豆库存")],
@@ -91,6 +92,14 @@ def run_migrations() -> Dict[str, Any]:
                 added.append(f"{table}.{column}")
             else:
                 skipped.append(f"{table}.{column}")
+
+    from ..domain.flavor import load_flavor_wheel
+    from ..models import FlavorCategory
+
+    if not db.session.query(FlavorCategory).first():
+        for position, category in enumerate(load_flavor_wheel()["categories"]):
+            db.session.add(FlavorCategory(id=category["id"], position=position, payload=category))
+        db.session.commit()
 
     return {
         "addedColumns": added,

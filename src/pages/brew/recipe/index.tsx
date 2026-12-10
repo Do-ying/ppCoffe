@@ -1,3 +1,4 @@
+import ActionBar from '../../../components/action-bar'
 import { useState } from 'react'
 import { Button, Picker, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
@@ -130,10 +131,10 @@ export default function RecipePage() {
           {!personal.length && !recipes.isError && !recipes.isPending && <View className="empty empty--inline">可新建方案，也可复制一个推荐方案</View>}
           {recipes.isError && <Button className="recipe-new" onClick={() => void recipes.refetch()}>方案加载失败，重试</Button>}
         </View>
-        {fromBrew && <View className="actions recipe-actions">
+        {fromBrew && <ActionBar className="actions recipe-actions">
           <Button className="btn btn--ghost" onClick={manual}>手动设置</Button>
           <Button className="btn btn--primary" disabled={!choice?.steps.length || !beanId} onClick={usePlan}>使用此方案</Button>
-        </View>}
+        </ActionBar>}
       </View>
     </View>
   )

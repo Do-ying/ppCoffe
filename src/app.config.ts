@@ -13,6 +13,7 @@ export default defineAppConfig({
     'pages/brew/flavor/index',
     'pages/brew/detail/index',
     'pages/bean/detail/index',
+    'pages/bean/flavor/index',
     'pages/bean/edit/index',
     'pages/bean/rest/index',
     'pages/roast/list/index',

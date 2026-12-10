@@ -1,3 +1,4 @@
+import ActionBar from '../../../components/action-bar'
 import { useEffect, useRef, useState } from 'react'
 import { View, Text, Input, Textarea, Image, Picker, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
@@ -8,6 +9,7 @@ import type { Bean, BeanKind } from '../../../domain/types'
 import { BEAN_PRESETS, catalogNames, sameCatalogName, type BeanPreset } from '../../../domain/beanPresets'
 import { calendarDate } from '../../../domain/rest'
 import type { BeanCardReading } from '../../../domain/beanCard'
+import { matchFlavorText, conflictingFlavor } from '../../../domain/flavor'
 import { useResolvedTheme } from '../../../store/useTheme'
 import { useRoasting } from '../../../store/useRoasting'
 import { pickImages, type PickedImage } from '../../../platform/image'
@@ -15,6 +17,7 @@ import { uploadCoverImage } from '../../../services/uploads'
 import { readBeanVisionConfig, recognizeBeanCard } from '../../../services/beanVision'
 import { chartPalette } from '../../../styles/colors'
 import BackBar from '../../../components/back-bar'
+import FlavorTags from '../../../components/flavor-tags'
 import ChoiceGrid from '../../../components/choice-grid'
 import CatalogPicker, { optionsForNames, optionForPreset } from './catalog'
 import BeanCardReview from './card-review'
@@ -87,6 +90,7 @@ export default function BeanEditPage() {
   const [remaining, setRemaining] = useState<string | undefined>()
   const [remainingEdited, setRemainingEdited] = useState(false)
   const [notes, setNotes] = useState('')
+  const [flavorGuidance, setFlavorGuidance] = useState<NonNullable<Bean['flavorGuidance']>>([])
   /** 豆子类型：成品豆 / 生豆；旧数据为 undefined（待确认） */
   const [chosenKind, setKind] = useState<BeanKind>()
   /** 实付豆款（元）—— 展示用，保存时转成分 */
@@ -133,6 +137,7 @@ export default function BeanEditPage() {
       setWeight(String(found.weightGrams))
       setRemaining(String(found.remainingGrams ?? found.weightGrams))
       setNotes(found.notes || '')
+      setFlavorGuidance(found.flavorGuidance ?? [])
       setKind(found.kind ?? undefined)
       setPurchaseCost(found.purchaseCostCents == null ? '' : String(found.purchaseCostCents / 100))
     setLoaded(true)
@@ -239,10 +244,36 @@ export default function BeanEditPage() {
       if (reading.agtron != null) setAgtron(String(reading.agtron))
     }
     if (reading.weightGrams != null) setWeight(String(reading.weightGrams))
-    const recognizedNotes = reading.notes
-    if (recognizedNotes) setNotes(current =>
-      current.includes(recognizedNotes) ? current : [current, recognizedNotes].filter(value => value.trim()).join('\n'))
+    if (reading.flavors) {
+      const matched = matchFlavorText(reading.flavors)
+      const next = [...flavorGuidance]
+      let blocked = false
+      for (const item of matched) {
+        if (next.some(existing => existing.id === item.id)) continue
+        if (conflictingFlavor(item, next)) { blocked = true; continue }
+        next.push(item)
+      }
+      setFlavorGuidance(next)
+      if (blocked) void Taro.showToast({ title: '已保留原有风味，互斥项可在风味选择页调整', icon: 'none' })
+    }
+    const recognizedNotes = [reading.notes, reading.flavors ? `豆卡风味：${reading.flavors}` : undefined].filter((value): value is string => !!value)
+    setNotes(current => {
+      let next = current
+      for (const note of recognizedNotes) {
+        if (!next.includes(note)) next = [next, note].filter(value => value.trim()).join('\n')
+      }
+      return next
+    })
     setCardReading(undefined)
+  }
+
+  const selectFlavors = async () => {
+    if (saving) return
+    await Taro.navigateTo({
+      url: `/pages/bean/flavor/index?source=bean-edit${id ? `&id=${encodeURIComponent(id)}` : ''}`,
+      events: { flavorsConfirmed: (items: NonNullable<Bean['flavorGuidance']>) => setFlavorGuidance(items) },
+      success: result => result.eventChannel.emit('initialFlavors', flavorGuidance)
+    })
   }
 
   const removeCover = () => {
@@ -313,7 +344,8 @@ export default function BeanEditPage() {
       weightGrams: grams,
       ...(countingStock && { remainingGrams }),
       purchaseCostCents: costCents,
-      notes: notes.trim()
+      notes: notes.trim(),
+      flavorGuidance
     }
     setSaving(true)
     try {
@@ -354,6 +386,7 @@ export default function BeanEditPage() {
       <View className={`page bean-edit ${themeClass}`}>
         <BeanCardReview reading={cardReading} display={cardValue} color={chartPalette(theme).signal}
           current={{ name, kind: kind && KIND_LABELS[kind], country, region, farm, variety, roaster, roastDate, agtron,
+            flavors: flavorGuidance.map(item => item.label).join('、'),
             weightGrams: id || weight !== '200' ? weight : undefined, altitudeMasl: altitude, notes,
             process: chosenProcess ? PROCESS_LABELS[chosenProcess] : undefined,
             roastLevel: roastChoice ? ROAST_LEVEL_LABELS[roastChoice] : undefined }}
@@ -478,6 +511,15 @@ export default function BeanEditPage() {
           <ChoiceGrid label="处理方式" value={process} options={PROCESS_OPTIONS} onChange={setProcess} />
         </View>
 
+        <View className="block bean-edit__flavors">
+          <View className="block__head">
+            <Text className="section-title">风味指导</Text>
+            <Button className="bean-edit__flavor-add" onClick={() => void selectFlavors()}>添加风味</Button>
+          </View>
+          <FlavorTags items={flavorGuidance} onRemove={item => setFlavorGuidance(current => current.filter(entry => entry.id !== item.id))} disabled={saving} />
+          {!flavorGuidance.length && <Text className="param__hint dim">手动选择，或从豆卡识别结果中带入风味</Text>}
+        </View>
+
         <View className="block">
           <Text className="section-title">购入信息</Text>
           <View className="form">
@@ -588,11 +630,11 @@ export default function BeanEditPage() {
           </Text>}
         </View>
 
-        <View className="actions">
+        <ActionBar>
           <View className="btn btn--primary" onClick={saving ? undefined : save}>
             {saving ? '保存中…' : '保存豆子'}
           </View>
-        </View>
+        </ActionBar>
       </View>
     </View>
   )

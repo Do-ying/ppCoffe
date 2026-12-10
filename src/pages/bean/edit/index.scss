@@ -130,6 +130,8 @@
 .catalog-manual { margin-top: 18rpx; }
 .catalog-picker .btn { width: 100%; }
 .catalog-picker .btn--primary { color: var(--on-signal); }
+.catalog-picker { padding-bottom: var(--sp-3); }
+
 
 .bean-roast-options { margin: var(--sp-2) 0 var(--sp-3); }
 
@@ -143,3 +145,6 @@
 .card-review__row { display: flex; align-items: center; gap: var(--sp-2); min-height: 44PX; padding: var(--sp-2); }
 .card-review__value { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .card-review__label, .card-review__current { display: block; color: var(--text-dim); font-size: var(--fs-xs); }
+.bean-edit__flavor-add { display: flex; align-items: center; justify-content: center; width: auto; min-height: 44PX; margin: 0; padding: 0 22rpx; border: 1px solid var(--line); border-radius: var(--r-card); color: var(--text); background: var(--surface); font-size: var(--fs-sm); }
+.bean-edit__flavor-add::after { border: 0; }
+.bean-edit__flavors .flavor-tags { margin-top: var(--sp-2); }

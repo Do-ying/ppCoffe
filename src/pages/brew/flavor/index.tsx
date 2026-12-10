@@ -1,3 +1,4 @@
+import ActionBar from '../../../components/action-bar'
 import { useMemo, useState } from 'react'
 import { Button, View, Text, Textarea, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
@@ -9,6 +10,7 @@ import {
 } from '../../../domain/types'
 import {
   FLAVOR_CATEGORIES,
+  conflictingFlavor,
   FLAVOR_DEFECTS,
   TEMP_STAGE_LABELS,
   descriptorsForCategories
@@ -20,6 +22,7 @@ import Markdown from '../../../components/markdown'
 import { MAX_BREW_PHOTOS, selectBrewPhotos } from '../../../services/uploads'
 import RangeSlider from '../../../components/range-slider'
 import ChoiceGrid from '../../../components/choice-grid'
+import FlavorTags from '../../../components/flavor-tags'
 
 import './index.scss'
 import { useResolvedTheme } from '../../../store/useTheme'
@@ -196,6 +199,14 @@ export default function FlavorPage() {
           </View>
         )}
 
+        <View className="block">
+          <View className="block__head">
+            <Text className="section-title">本次品鉴风味</Text>
+            <Text className="dim" onClick={() => void Taro.navigateTo({ url: '/pages/bean/flavor/index?source=brew' })}>添加风味</Text>
+          </View>
+          <FlavorTags items={draft.descriptors} onRemove={toggleDescriptor} />
+        </View>
+
         {/* 风味词 */}
         {draft.depth !== 'quick' && (
           <View className="block">
@@ -210,7 +221,11 @@ export default function FlavorPage() {
                 <View
                   key={d.id}
                   className={activeIds.has(d.id) ? 'tag tag--active' : 'tag'}
-                  onClick={() => toggleDescriptor(d)}
+                  onClick={() => {
+                    const conflict = conflictingFlavor(d, draft.descriptors)
+                    if (conflict) { void Taro.showToast({ title: `请先移除「${conflict.label}」`, icon: 'none' }); return }
+                    toggleDescriptor(d)
+                  }}
                 >
                   {d.label}
                 </View>
@@ -342,14 +357,14 @@ export default function FlavorPage() {
           </View>
         </View>
 
-        <View className="actions">
+        <ActionBar>
           <View
             className="btn btn--primary"
             onClick={() => Taro.navigateTo({ url: '/pages/brew/detail/index' })}
           >
             查看曲线与详情
           </View>
-        </View>
+        </ActionBar>
       </View>
     </View>
   )

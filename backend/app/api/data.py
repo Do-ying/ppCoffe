@@ -195,6 +195,7 @@ def import_data():
             weight_grams=int(item.get("weightGrams") or 0),
             remaining_grams=int(item.get("remainingGrams") or 0),
             stock_base_grams=item.get("stockBaseGrams"),
+            flavor_guidance=item.get("flavorGuidance") or [],
             tags=item.get("tags") or [],
             image_url=item.get("imageUrl"),
             notes=item.get("notes"),

@@ -1,3 +1,5 @@
+import ActionBar from '../../../components/action-bar'
+import FlavorTags from '../../../components/flavor-tags'
 import { useMemo, useRef, useState } from 'react'
 import { View, Text, Image, Textarea, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
@@ -325,14 +327,14 @@ export default function BrewDetailPage() {
                 />
               </View>
             </View>
-            <View className="actions">
+            <ActionBar hidden={calendarOpen}>
               <View className="btn btn--primary" onClick={saving ? undefined : saveNotes}>
                 {saving ? '保存中…' : '保存备注'}
               </View>
               <View className="btn btn--ghost" onClick={saving ? undefined : () => setEditingNotes(undefined)}>
                 取消
               </View>
-            </View>
+            </ActionBar>
           </View>
         )}
 
@@ -399,6 +401,13 @@ export default function BrewDetailPage() {
           </View>
         </View>
 
+        {!!flavor.descriptors?.length && (
+          <View className="block">
+            <Text className="section-title">本次品鉴风味</Text>
+            <FlavorTags items={flavor.descriptors} />
+          </View>
+        )}
+
         {/* 风味雷达 */}
         {diagnosis && (
           <View className="block">
@@ -425,18 +434,18 @@ export default function BrewDetailPage() {
           </View>
         )}
         {record && !editingNotes && (
-          <View className="actions">
+          <ActionBar hidden={calendarOpen}>
             <View className="btn btn--ghost" onClick={() =>
               setEditingNotes({ note: noteText ?? '', review: reviewText ?? '' })
             }>编辑备注</View>
-          </View>
+          </ActionBar>
         )}
         {!id && (
-          <View className="actions">
+          <ActionBar hidden={calendarOpen}>
             <View className="btn btn--primary" onClick={saving || addingImages || calendarOpen || !beanId ? undefined : save}>
               {saving ? '保存中…' : '保存冲煮记录'}
             </View>
-          </View>
+          </ActionBar>
         )}
       </View>
     </View>

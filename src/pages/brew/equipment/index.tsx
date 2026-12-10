@@ -1,3 +1,4 @@
+import ActionBar from '../../../components/action-bar'
 import { useRef, useState } from 'react'
 import { Button, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
@@ -74,9 +75,9 @@ export default function BrewEquipmentPage() {
           {equipment.isError && <Text className="signal" onClick={() => void equipment.refetch()}>器具加载失败，重试</Text>}
           {!matching.length && equipment.isSuccess && <View className="empty empty--inline">没有可关联的器具，可直接继续</View>}
         </View>
-        <View className="actions">
+        <ActionBar>
           <Button className="btn btn--primary" disabled={!METHOD_MAP[methodId]} onClick={() => void next()}>下一步 · 选择方案</Button>
-        </View>
+        </ActionBar>
       </View>
     </View>
   )

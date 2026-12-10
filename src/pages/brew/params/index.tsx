@@ -1,3 +1,4 @@
+import ActionBar from '../../../components/action-bar'
 import { useMemo } from 'react'
 import { View, Text, Input, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
@@ -194,11 +195,11 @@ export default function ParamsPage() {
             </View>
           </View>
         )}
-        <View className="actions">
+        <ActionBar>
           {!ready && <Text className="warn">{blocking ? `${blocking.label}超出允许范围` : '请检查冲煮参数'}</Text>}
           <Button className="btn btn--primary" disabled={!ready}
             onClick={() => Taro.navigateTo({ url: '/pages/brew/timer/index' })}>开始冲煮</Button>
-        </View>
+        </ActionBar>
       </View>
     </View>
   )

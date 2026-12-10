@@ -45,7 +45,7 @@ final class LocalStorePlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControlle
     ]
 
     private let queue = DispatchQueue(label: "com.ppcoffe.local-store")
-    private let tables = ["beans", "brews", "roasts", "equipment", "uploads", "restEvents", "recipes"]
+    private let tables = ["beans", "brews", "roasts", "equipment", "uploads", "restEvents", "recipes", "flavorCategories"]
     private var photoCall: CAPPluginCall?
 
     private struct StoreError: LocalizedError {
@@ -92,7 +92,7 @@ final class LocalStorePlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControlle
                 try self.execute("BEGIN IMMEDIATE", db)
                 do {
                     for table in self.tables {
-                        if table == "recipes", data[table] == nil { continue }
+                        if (table == "recipes" || table == "flavorCategories"), data[table] == nil { continue }
                         guard let rows = data[table] else { throw StoreError("缺少本地记录数据") }
                         try self.replaceRows(rows, in: table, db)
                     }

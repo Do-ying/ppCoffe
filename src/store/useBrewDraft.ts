@@ -1,3 +1,4 @@
+import { conflictingFlavor, type FlavorChoice } from '../domain/flavor'
 import { create } from 'zustand'
 import type {
   BrewImage,
@@ -28,7 +29,7 @@ export interface BrewDraft {
   guideRatio?: number
   guideElapsedSeconds?: number
   axes: FlavorAxes
-  descriptors: { id: string; label: string; category: string; intensity: number; tempStage: TempStage }[]
+  descriptors: (FlavorChoice & { intensity: number; tempStage: TempStage })[]
   defects: { id: string; label: string; severity: number }[]
   tempStage: TempStage
   note: string
@@ -83,7 +84,8 @@ interface BrewDraftState {
   setParam: (key: keyof BrewParams, value: number | string | undefined) => void
   setSteps: (steps: BrewStep[]) => void
   setAxis: (axis: keyof FlavorAxes, value: number) => void
-  toggleDescriptor: (d: { id: string; label: string; category: string }, intensity?: number) => void
+  toggleDescriptor: (d: FlavorChoice, intensity?: number) => void
+  setDescriptors: (items: FlavorChoice[]) => void
   toggleDefect: (d: { id: string; label: string }) => void
   setTempStage: (t: TempStage) => void
   setNote: (n: string) => void
@@ -163,9 +165,17 @@ export const useBrewDraft = create<BrewDraftState>((set, get) => ({
   toggleDescriptor: (d, intensity = 6) => {
     const draft = get().draft
     const exists = draft.descriptors.some(x => x.id === d.id)
+    if (!exists && conflictingFlavor(d, draft.descriptors)) return
     const descriptors = exists
       ? draft.descriptors.filter(x => x.id !== d.id)
       : [...draft.descriptors, { ...d, intensity, tempStage: draft.tempStage }]
+    set({ draft: { ...draft, descriptors } })
+  },
+
+  setDescriptors: items => {
+    const draft = get().draft
+    const descriptors = items.map(item => draft.descriptors.find(current => current.id === item.id)
+      ?? { ...item, intensity: 6, tempStage: draft.tempStage })
     set({ draft: { ...draft, descriptors } })
   },
 

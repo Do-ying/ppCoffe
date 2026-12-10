@@ -1,0 +1,4 @@
+.flavor-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 12rpx; padding: 4rpx 0; }
+.flavor-tags--compact { gap: 8rpx; }
+.flavor-tags--compact .flavor-chip { min-height: 58rpx; padding: 6rpx 16rpx; border-radius: 18rpx; font-size: 23rpx; font-weight: 450; }
+.flavor-tags--compact .flavor-chip__dot { width: 8rpx; height: 8rpx; }

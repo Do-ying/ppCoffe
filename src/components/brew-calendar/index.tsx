@@ -1,3 +1,4 @@
+import ActionBar from '../action-bar'
 import { useState } from 'react'
 import { Button, Text, View } from '@tarojs/components'
 import { calendarDate } from '../../domain/rest'
@@ -53,14 +54,14 @@ export default function BrewCalendar({ value, minimum, onCancel, onConfirm }: {
           )
         })}
       </View>
-      <View className="brew-calendar__actions">
+      <ActionBar className="brew-calendar__actions">
         <Button disabled={!allowed(today)} onClick={() => {
           setSelected(today)
           setMonth(new Date(today.slice(0, 7) + '-01T12:00:00'))
         }}>返回今天</Button>
         <Button onClick={onCancel}>取消</Button>
         <Button className="signal" disabled={!allowed(selected)} onClick={() => onConfirm(selected)}>确认日期</Button>
-      </View>
+      </ActionBar>
     </View>
   )
 }

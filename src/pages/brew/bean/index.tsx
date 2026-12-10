@@ -1,3 +1,4 @@
+import ActionBar from '../../../components/action-bar'
 import { useMemo, useRef, useState } from 'react'
 import { View, Text } from '@tarojs/components'
 import Taro from '@tarojs/taro'
@@ -182,11 +183,11 @@ export default function BrewBeanPage() {
           </View>
         )}
 
-        <View className="actions">
+        <ActionBar>
           <View className="btn btn--primary" onClick={next}>
             {presetMethod ? '下一步' : '下一步 · 选择方式'}
           </View>
-        </View>
+        </ActionBar>
       </View>
     </View>
   )

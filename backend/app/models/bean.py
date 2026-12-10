@@ -48,6 +48,7 @@ class Bean(Base, TimestampMixin):
     weight_grams: Mapped[int] = mapped_column(Integer, default=0, nullable=False, comment="总重(g)")
     remaining_grams: Mapped[int] = mapped_column(Integer, default=0, nullable=False, comment="剩余量(g)")
     stock_base_grams: Mapped[Optional[float]] = mapped_column(Float, nullable=True, comment="盘点时的余量加上已记账粉量(g)")
+    flavor_guidance: Mapped[Optional[List[Dict[str, str]]]] = mapped_column(JSON, nullable=True, comment="豆子风味指导")
     tags: Mapped[Optional[List[str]]] = mapped_column(JSON, nullable=True, comment="标签")
     image_url: Mapped[Optional[str]] = mapped_column(String(512), nullable=True, comment="包装图 URL")
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True, comment="备注")
@@ -76,6 +77,7 @@ class Bean(Base, TimestampMixin):
             "weightGrams": self.weight_grams or 0,
             "remainingGrams": self.remaining_grams or 0,
             "tags": self.tags or [],
+            "flavorGuidance": self.flavor_guidance or [],
             "imageUrl": self.image_url,
             "notes": self.notes or "",
             "createdAt": to_iso(self.created_at),

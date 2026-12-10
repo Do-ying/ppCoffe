@@ -12,15 +12,21 @@
           "descriptors": [
             {
               "id": "jasmine",
-              "label": "茉莉"
+              "label": "茉莉",
+              "labelEn": "Jasmine",
+              "description": "轻柔的白花香，清新细腻，带淡淡花蜜感。"
             },
             {
               "id": "rose",
-              "label": "玫瑰"
+              "label": "玫瑰",
+              "labelEn": "Rose",
+              "description": "柔和的玫瑰花瓣香，带一点甜润的花香。"
             },
             {
               "id": "chamomile",
-              "label": "洋甘菊"
+              "label": "洋甘菊",
+              "labelEn": "Chamomile",
+              "description": "淡雅的干花香，带类似洋甘菊茶的柔和气息。"
             }
           ]
         },
@@ -30,15 +36,21 @@
           "descriptors": [
             {
               "id": "lavender",
-              "label": "薰衣草"
+              "label": "薰衣草",
+              "labelEn": "Lavender",
+              "description": "带草本气息的花香，芳香鲜明，尾韵悠长。"
             },
             {
               "id": "honeysuckle",
-              "label": "忍冬"
+              "label": "忍冬",
+              "labelEn": "Honeysuckle",
+              "description": "清甜的白花香，带轻柔花蜜般的气息。"
             },
             {
               "id": "jasmine_heavy",
-              "label": "栀子花"
+              "label": "栀子花",
+              "labelEn": "Gardenia",
+              "description": "饱满的栀子花香，浓郁柔润，带奶甜感。"
             }
           ]
         }
@@ -55,19 +67,27 @@
           "descriptors": [
             {
               "id": "blueberry",
-              "label": "蓝莓"
+              "label": "蓝莓",
+              "labelEn": "Blueberry",
+              "description": "柔和的蓝莓果香，带成熟浆果的甜感与细致果酸。"
             },
             {
               "id": "raspberry",
-              "label": "树莓"
+              "label": "树莓",
+              "labelEn": "Raspberry",
+              "description": "鲜活的红色浆果香，酸甜明亮，带轻微果籽感。"
             },
             {
               "id": "strawberry",
-              "label": "草莓"
+              "label": "草莓",
+              "labelEn": "Strawberry",
+              "description": "甜润的草莓香，带鲜果或果酱般的甜感。"
             },
             {
               "id": "blackberry",
-              "label": "黑莓"
+              "label": "黑莓",
+              "labelEn": "Blackberry",
+              "description": "浓郁的深色浆果香，酸甜饱满，尾段略带果皮气息。"
             }
           ]
         },
@@ -77,19 +97,39 @@
           "descriptors": [
             {
               "id": "lemon",
-              "label": "柠檬"
+              "label": "柠檬",
+              "labelEn": "Lemon",
+              "description": "清新明亮，带细致的柠檬皮香，酸感清晰。"
             },
             {
               "id": "orange",
-              "label": "橙子"
+              "label": "甜橙",
+              "labelEn": "Sweet orange",
+              "description": "明显的甜橙香，甜而不腻，闻起来很舒服。"
             },
             {
               "id": "bergamot",
-              "label": "佛手柑"
+              "label": "佛手柑",
+              "labelEn": "Bergamot",
+              "description": "柑橘皮的清香中带一点花香，尾段微苦。"
             },
             {
               "id": "lime",
-              "label": "青柠"
+              "label": "青柠",
+              "labelEn": "Lime",
+              "description": "像刚切开的青柠，果皮清香，酸感鲜明。"
+            },
+            {
+              "id": "mandarin",
+              "label": "砂糖橘",
+              "labelEn": "Mandarin",
+              "description": "清甜多汁，带有柔和的柑橘香，果皮气息轻盈。"
+            },
+            {
+              "id": "wogan",
+              "label": "沃柑",
+              "labelEn": "Wogan citrus",
+              "description": "果香饱满，甜感明亮，带轻柔果酸。"
             }
           ]
         },
@@ -99,15 +139,21 @@
           "descriptors": [
             {
               "id": "peach",
-              "label": "桃子"
+              "label": "桃子",
+              "labelEn": "Peach",
+              "description": "柔和的桃子香，像成熟桃肉，甜润多汁。"
             },
             {
               "id": "apricot",
-              "label": "杏"
+              "label": "杏",
+              "labelEn": "Apricot",
+              "description": "成熟杏子的酸甜香气，带一点果干感。"
             },
             {
               "id": "plum",
-              "label": "李子"
+              "label": "李子",
+              "labelEn": "Plum",
+              "description": "李子的酸甜气息，果肉香清晰，带轻微果皮感。"
             }
           ]
         },
@@ -117,15 +163,21 @@
           "descriptors": [
             {
               "id": "mango",
-              "label": "芒果"
+              "label": "芒果",
+              "labelEn": "Mango",
+              "description": "成熟芒果般浓郁的热带果香，甜感饱满。"
             },
             {
               "id": "passionfruit",
-              "label": "百香果"
+              "label": "百香果",
+              "labelEn": "Passion fruit",
+              "description": "鲜明的百香果香，酸香活泼，带热带水果气息。"
             },
             {
               "id": "pineapple",
-              "label": "菠萝"
+              "label": "菠萝",
+              "labelEn": "Pineapple",
+              "description": "菠萝般清亮的酸甜香，带成熟果汁的气息。"
             }
           ]
         }
@@ -142,15 +194,21 @@
           "descriptors": [
             {
               "id": "wine",
-              "label": "酒感"
+              "label": "酒感",
+              "labelEn": "Wine",
+              "description": "类似红酒的果香与发酵香，带成熟葡萄气息。"
             },
             {
               "id": "vinegar",
-              "label": "醋感"
+              "label": "醋感",
+              "labelEn": "Vinegar",
+              "description": "挥发性的醋酸气息，酸感尖锐，留意与清新果酸的区别。"
             },
             {
               "id": "kombucha",
-              "label": "康普茶"
+              "label": "康普茶",
+              "labelEn": "Kombucha",
+              "description": "茶香与发酵果酸交织，带轻微酵香。"
             }
           ]
         },
@@ -160,11 +218,15 @@
           "descriptors": [
             {
               "id": "sour_sharp",
-              "label": "尖酸"
+              "label": "尖酸",
+              "labelEn": "Sharp sour",
+              "description": "酸感集中而尖锐，甜感衬托较少。"
             },
             {
               "id": "sour_acetous",
-              "label": "醋酸感"
+              "label": "醋酸感",
+              "labelEn": "Acetic",
+              "description": "类似醋的酸香，挥发感鲜明，尾段带刺激感。"
             }
           ]
         }
@@ -181,15 +243,21 @@
           "descriptors": [
             {
               "id": "green_tea",
-              "label": "绿茶"
+              "label": "绿茶",
+              "labelEn": "Green tea",
+              "description": "清新的绿茶香，带嫩叶气息，尾段有轻微茶感。"
             },
             {
               "id": "herbal",
-              "label": "草本"
+              "label": "草本",
+              "labelEn": "Herbal",
+              "description": "类似新鲜草本植物的清香，略带清凉感。"
             },
             {
               "id": "vegetal",
-              "label": "青草"
+              "label": "青草",
+              "labelEn": "Fresh grass",
+              "description": "像刚剪过的青草，青绿气息直接而鲜明。"
             }
           ]
         }
@@ -206,19 +274,27 @@
           "descriptors": [
             {
               "id": "earthy",
-              "label": "土壤"
+              "label": "土壤",
+              "labelEn": "Earthy",
+              "description": "类似潮湿土壤的气息，沉稳、厚重。"
             },
             {
               "id": "woody",
-              "label": "木质"
+              "label": "木质",
+              "labelEn": "Woody",
+              "description": "类似干燥木材的气息，木质感明显。"
             },
             {
               "id": "papery",
-              "label": "纸板味"
+              "label": "纸板味",
+              "labelEn": "Papery",
+              "description": "类似干纸板或纸张的气息，香气略显干燥。"
             },
             {
               "id": "moldy",
-              "label": "霉味"
+              "label": "霉味",
+              "labelEn": "Musty",
+              "description": "类似受潮物品的霉陈气息，带闷湿感。"
             }
           ]
         }
@@ -235,15 +311,21 @@
           "descriptors": [
             {
               "id": "toast",
-              "label": "吐司"
+              "label": "吐司",
+              "labelEn": "Toast",
+              "description": "类似烤面包表皮的香气，温暖，略带焦甜。"
             },
             {
               "id": "toasted",
-              "label": "烘烤坚果"
+              "label": "烘烤坚果",
+              "labelEn": "Toasted nuts",
+              "description": "类似烤坚果的香气，带温暖的烘烤甜香。"
             },
             {
               "id": "cereal",
-              "label": "谷物"
+              "label": "谷物",
+              "labelEn": "Cereal",
+              "description": "类似麦片或谷物的香气，柔和，带粮食甜感。"
             }
           ]
         },
@@ -253,15 +335,21 @@
           "descriptors": [
             {
               "id": "smoky",
-              "label": "烟熏"
+              "label": "烟熏",
+              "labelEn": "Smoky",
+              "description": "类似烟熏的气息，烘烤感鲜明，余味较长。"
             },
             {
               "id": "burnt",
-              "label": "焦糊"
+              "label": "焦糊",
+              "labelEn": "Burnt",
+              "description": "明显的焦煳气息，带炭化感与焦苦余味。"
             },
             {
               "id": "pipe_tobacco",
-              "label": "烟斗烟草"
+              "label": "烟斗烟草",
+              "labelEn": "Pipe tobacco",
+              "description": "类似干烟草的香气，带木质与烟熏气息。"
             }
           ]
         }
@@ -278,19 +366,27 @@
           "descriptors": [
             {
               "id": "cinnamon",
-              "label": "肉桂"
+              "label": "肉桂",
+              "labelEn": "Cinnamon",
+              "description": "温暖的肉桂香，带木质甜香，略有辛感。"
             },
             {
               "id": "clove",
-              "label": "丁香"
+              "label": "丁香",
+              "labelEn": "Clove",
+              "description": "浓郁的丁香香气，辛香清晰，余味悠长。"
             },
             {
               "id": "cardamom",
-              "label": "豆蔻"
+              "label": "豆蔻",
+              "labelEn": "Cardamom",
+              "description": "芳香清新的豆蔻气息，带草本与清凉感。"
             },
             {
               "id": "nutmeg",
-              "label": "肉豆蔻"
+              "label": "肉豆蔻",
+              "labelEn": "Nutmeg",
+              "description": "温暖的肉豆蔻香，略带木质、甜润的辛香。"
             }
           ]
         },
@@ -300,11 +396,15 @@
           "descriptors": [
             {
               "id": "pepper",
-              "label": "胡椒"
+              "label": "胡椒",
+              "labelEn": "Pepper",
+              "description": "类似胡椒的干燥辛香，带轻微刺激感。"
             },
             {
               "id": "anise",
-              "label": "茴香"
+              "label": "茴香",
+              "labelEn": "Anise",
+              "description": "类似茴香的甜辛香，带草本气息。"
             }
           ]
         }
@@ -321,15 +421,21 @@
           "descriptors": [
             {
               "id": "almond",
-              "label": "杏仁"
+              "label": "杏仁",
+              "labelEn": "Almond",
+              "description": "柔和的杏仁香，带坚果皮的轻微苦甜感。"
             },
             {
               "id": "hazelnut",
-              "label": "榛果"
+              "label": "榛果",
+              "labelEn": "Hazelnut",
+              "description": "温暖的榛果香，带烘烤坚果的甜润感。"
             },
             {
               "id": "peanut",
-              "label": "花生"
+              "label": "花生",
+              "labelEn": "Peanut",
+              "description": "类似花生的坚果香，柔和、厚实。"
             }
           ]
         },
@@ -339,15 +445,21 @@
           "descriptors": [
             {
               "id": "chocolate",
-              "label": "巧克力"
+              "label": "巧克力",
+              "labelEn": "Chocolate",
+              "description": "类似巧克力的可可香，苦甜交织，口感圆润。"
             },
             {
               "id": "cocoa_powder",
-              "label": "可可粉"
+              "label": "可可粉",
+              "labelEn": "Cocoa powder",
+              "description": "干燥的可可粉香，苦香较清晰，甜感较克制。"
             },
             {
               "id": "caramel",
-              "label": "焦糖"
+              "label": "焦糖",
+              "labelEn": "Caramel",
+              "description": "像融化的焦糖，温暖甜香中带轻微烘烤感。"
             }
           ]
         }
@@ -364,23 +476,33 @@
           "descriptors": [
             {
               "id": "honey",
-              "label": "蜂蜜"
+              "label": "蜂蜜",
+              "labelEn": "Honey",
+              "description": "柔和的蜂蜜甜香，带花蜜般的圆润气息。"
             },
             {
               "id": "maple",
-              "label": "枫糖"
+              "label": "枫糖",
+              "labelEn": "Maple syrup",
+              "description": "类似枫糖浆的浓甜香，带温暖木质气息。"
             },
             {
               "id": "brown_sugar",
-              "label": "红糖"
+              "label": "红糖",
+              "labelEn": "Brown sugar",
+              "description": "像红糖的浓甜香，带轻微糖蜜和焦糖气息。"
             },
             {
               "id": "molasses",
-              "label": "糖蜜"
+              "label": "糖蜜",
+              "labelEn": "Molasses",
+              "description": "浓郁深沉的糖蜜香，带轻微焦甜与成熟感。"
             },
             {
               "id": "vanilla",
-              "label": "香草"
+              "label": "香草",
+              "labelEn": "Vanilla",
+              "description": "柔和的香草香，带奶甜般温润、细腻的气息。"
             }
           ]
         }

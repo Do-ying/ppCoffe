@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core'
+import { FLAVOR_CATEGORIES } from '../domain/flavor'
 import { createCoffeeTransport, type CoffeeData } from '../mock/db'
 import { nativeStore as store } from '../platform/nativeStore'
 import type { RequestOptions, Transport } from './http'
@@ -23,6 +24,10 @@ async function request<T>(options: RequestOptions): Promise<T> {
     fileUrlPrefix = Capacitor.convertFileSrc(imageDirectory)
     current = JSON.parse(snapshot) as CoffeeData
     current.recipes ??= []
+    if (!current.flavorCategories?.length) {
+      current.flavorCategories = FLAVOR_CATEGORIES
+      await store.save({ snapshot: JSON.stringify(current) })
+    }
   }
 
   const write = options.method !== undefined && options.method !== 'GET'

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { View, Text, Image } from '@tarojs/components'
+import { useMemo, useRef, useState } from 'react'
+import { Button, View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../services'
@@ -13,6 +13,8 @@ import Icon from '../../../components/icon'
 import BackBar from '../../../components/back-bar'
 import PeakWindowEditor from '../../../components/peak-window'
 import PeakWindowSummary from '../../../components/peak-window/summary'
+import FlavorTags from '../../../components/flavor-tags'
+import type { FlavorSelection } from '../../../components/flavor-picker'
 
 import './index.scss'
 
@@ -38,8 +40,11 @@ export default function BeanDetailPage() {
   const queryClient = useQueryClient()
   const [failedCoverUrl, setFailedCoverUrl] = useState<string>()
   const [editingPeak, setEditingPeak] = useState(false)
+  const [removingFlavor, setRemovingFlavor] = useState(false)
+  const removingFlavorRef = useRef(false)
   const beanId = router.params.id as string
   const peakWindow = usePeakWindows(state => state.beanWindows[beanId] ?? state.defaultWindow)
+  const hasCustomPeakWindow = usePeakWindows(state => !!state.beanWindows[beanId])
 
   const { data: bean } = useQuery({
     queryKey: ['bean', beanId], queryFn: () => api.getBean(beanId), enabled: !!beanId
@@ -102,6 +107,23 @@ export default function BeanDetailPage() {
     )
   }
 
+  const removeFlavor = async (item: FlavorSelection) => {
+    if (removingFlavorRef.current) return
+    removingFlavorRef.current = true
+    setRemovingFlavor(true)
+    try {
+      const flavorGuidance = (bean.flavorGuidance ?? []).filter(entry => entry.id !== item.id)
+      const saved = await api.updateBean(bean.id, { flavorGuidance })
+      queryClient.setQueryData(['bean', beanId], saved)
+      void queryClient.invalidateQueries({ queryKey: ['beans'] })
+    } catch {
+      void Taro.showToast({ title: '删除风味失败，请重试', icon: 'none' })
+    } finally {
+      removingFlavorRef.current = false
+      setRemovingFlavor(false)
+    }
+  }
+
   const selectedRoast = bean.kind === 'green'
     ? beanRoasts.find(item => item.id === router.params.roastBatchId && item.completed)
     : undefined
@@ -152,12 +174,23 @@ export default function BeanDetailPage() {
           batchNo={selectedRoast?.batchNo}
           date={roastDay}
           window={peakWindow}
-          detailLabel={editingPeak ? '收起赏味期设置' : '调整赏味期'}
-          onDetails={() => setEditingPeak(value => !value)}
           onBrew={canBrew ? () => void Taro.navigateTo({ url: brewUrl }) : undefined}
         />
-        {editingPeak && <PeakWindowEditor beanId={beanId} onSaved={() => setEditingPeak(false)} />}
         {bean.kind === 'green' && !canBrew && <Text className="muted">添加已完成的烘焙炉次后即可冲煮</Text>}
+
+        <View className="bean-detail__peak-setting">
+          <View className="bean-detail__peak-setting-row">
+            <View className="bean-detail__peak-setting-copy">
+              <Text className="bean-detail__peak-setting-title">赏味期设置</Text>
+              <Text className="dim bean-detail__peak-setting-value">
+                第 {peakWindow.startDay}–{peakWindow.endDay} 天 · {hasCustomPeakWindow ? '此豆单独设置' : '沿用默认'}
+              </Text>
+            </View>
+            <Button className="btn btn--ghost bean-detail__peak-setting-action" aria-expanded={editingPeak}
+              onClick={() => setEditingPeak(value => !value)}>{editingPeak ? '收起' : '修改'}</Button>
+          </View>
+          {editingPeak && <PeakWindowEditor beanId={beanId} onSaved={() => setEditingPeak(false)} />}
+        </View>
 
         {/* 档案 */}
         <View className="panel">
@@ -212,6 +245,15 @@ export default function BeanDetailPage() {
               <Text className="data-row__value">{bean.notes}</Text>
             </View>
           )}
+        </View>
+
+        <View className="block">
+          <View className="block__head">
+            <Text className="section-title">风味指导</Text>
+            <Text className="dim" onClick={() => void Taro.navigateTo({ url: `/pages/bean/flavor/index?id=${encodeURIComponent(beanId)}` })}>添加风味 ›</Text>
+          </View>
+          <FlavorTags items={bean.flavorGuidance ?? []} onRemove={item => void removeFlavor(item)} disabled={removingFlavor} />
+          {!bean.flavorGuidance?.length && <Text className="dim">选择豆卡标注的风味，作为冲煮参考</Text>}
         </View>
 
         {/* 曲线入口：默认没有，需手动添加记录后才有 */}

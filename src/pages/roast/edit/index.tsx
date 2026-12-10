@@ -1,3 +1,4 @@
+import ActionBar from '../../../components/action-bar'
 import { useEffect, useMemo, useState } from 'react'
 import { View, Text, Input, Picker } from '@tarojs/components'
 import Taro from '@tarojs/taro'
@@ -347,11 +348,11 @@ export default function RoastEditPage() {
           </Text>
         </View>}
 
-        <View className="actions">
+        <ActionBar>
           <View className="btn btn--primary" onClick={saving ? undefined : save}>
             {saving ? '保存中…' : '保存批次'}
           </View>
-        </View>
+        </ActionBar>
       </View>
     </View>
   )

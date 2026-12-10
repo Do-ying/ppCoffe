@@ -15,6 +15,7 @@ export interface BeanCardReading {
   agtron?: number
   weightGrams?: number
   notes?: string
+  flavors?: string
 }
 
 export const BEAN_CARD_FIELDS = {
@@ -31,7 +32,8 @@ export const BEAN_CARD_FIELDS = {
   roastDate: '烘焙日期',
   agtron: 'Agtron',
   weightGrams: '购入克数',
-  notes: '备注'
+  notes: '备注',
+  flavors: '风味'
 } satisfies Record<keyof BeanCardReading, string>
 
 export const BEAN_CARD_PROMPT = `「角色」
@@ -46,7 +48,7 @@ export const BEAN_CARD_PROMPT = `「角色」
 
 只提取图片中清楚可读的事实，不凭产区、风味、编号或未标注日期推断其他字段。
 明确标为生豆时输出 green，明确有烘焙度、烘焙日期或已烘焙时输出 purchased_roasted，无法确定则留空。生豆留空烘焙度、烘焙日期和 Agtron。
-保留多个树种编号。将生产者、处理站、批次、采收信息、风味和处理法细节写入备注。只有明确属于庄园或农场的名称才写庄园。只有明确是烘焙商的名称才写烘焙商。
+保留多个树种编号。将生产者、处理站、批次、采收信息、风味和处理法细节写入备注。明确标注的风味词同时写入风味字段，以中文逗号分隔。只有明确属于庄园或农场的名称才写庄园。只有明确是烘焙商的名称才写烘焙商。
 海拔只填明确的单一整米值，范围或上下限写备注。净重明确时换算为整数克。烘焙日期必须明确标注且格式为 YYYY-MM-DD。
 处理方式使用 washed / natural / honey / anaerobic / other，文本未说明时留空。明确的烘焙度使用 light / medium / medium_dark / dark，Omni Roast 单独出现时写备注。Agtron 只填明确读数的整数。
 
@@ -66,6 +68,7 @@ export const BEAN_CARD_PROMPT = `「角色」
 烘焙日期｜
 Agtron｜
 购入克数｜
+风味｜
 备注｜
 
 「注意事项」
@@ -94,7 +97,9 @@ export function parseBeanCard(text: string): BeanCardReading {
   for (const line of text.split(/\r?\n/)) {
     const match = /^\s*([^|｜]+)[|｜](.*)$/.exec(line)
     if (!match) continue
-    const key = match[1].trim()
+    const rawKey = match[1].trim()
+    const flavorAliases = ['风味描述', '风味笔记', '风味指导', 'flavor', 'flavors', 'flavor notes', 'flavour notes', 'tasting notes']
+    const key = flavorAliases.includes(rawKey.toLowerCase()) ? '风味' : rawKey
     const value = match[2].trim()
     if (!value || !Object.values(BEAN_CARD_FIELDS).includes(key as typeof BEAN_CARD_FIELDS[keyof BeanCardReading])) continue
     if (values.has(key) && values.get(key) !== value) ambiguous.add(key)
@@ -119,7 +124,8 @@ export function parseBeanCard(text: string): BeanCardReading {
     roastDate: kind === 'green' ? undefined : roastDate(read('roastDate')),
     agtron: kind === 'green' ? undefined : integer(read('agtron')),
     weightGrams: integer(read('weightGrams'), 1),
-    notes: read('notes')
+    notes: read('notes'),
+    flavors: ambiguous.has('风味') ? undefined : read('flavors') ?? read('notes')?.match(/(?:^|[。；;\n])\s*(?:风味(?:描述|笔记)?|flavou?r\s*notes|tasting\s*notes)\s*[:：]\s*([^。；;\n]+)/i)?.[1]?.trim()
   }
   if (!Object.values(result).some(value => value !== undefined)) throw new Error('没有识别出可填写的豆卡资料')
   return result

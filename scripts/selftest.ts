@@ -10,7 +10,7 @@ import { BREW_METHODS, METHOD_MAP, calcRatio, validateParams } from '../src/doma
 import { generatePlanCurve, generateKeypointCurve, computeFlow, curveStats } from '../src/domain/curve/generate.ts'
 import { computeRoR, computeDTR, computePhaseRatio, computeWeightLoss, parseArtisanAlog } from '../src/domain/curve/roast.ts'
 import { diagnose } from '../src/domain/diagnosis/index.ts'
-import { matchScore, axesDelta } from '../src/domain/flavor.ts'
+import { matchScore, axesDelta, matchFlavorText, conflictingFlavor, dominantFlavorColor, flavorEnglish, type FlavorChoice } from '../src/domain/flavor.ts'
 import { BUILTIN_RECIPES, builtInRecipesFor, guideCurve, scaleBrewSteps } from '../src/domain/brewGuide.ts'
 import { BEAN_REFERENCES } from '../src/domain/beanReference.ts'
 import { catalogNames, sameCatalogName } from '../src/domain/beanPresets.ts'
@@ -303,6 +303,52 @@ test('生豆不会带入烘焙字段，冲突和不规范值不会填入表单',
   assert.equal(reading.agtron, undefined)
   assert.equal(reading.weightGrams, undefined)
   assert.throws(() => parseBeanCard('豆子类型｜\n未知字段｜示例'), /没有识别出/)
+})
+
+test('豆卡风味字段支持中英文匹配并保留未匹配内容', () => {
+  const reading = parseBeanCard('名称｜测试豆\n风味｜Sweet orange、茉莉花、未知香气')
+  const matches = matchFlavorText(reading.flavors ?? '')
+  assert.deepEqual(matches.map(item => item.id).sort(), ['jasmine', 'orange'])
+  assert.ok(reading.flavors?.includes('未知香气'))
+})
+
+test('大致风味只与自身后代互斥，其他分支仍可累加', () => {
+  const fruit: FlavorChoice = { id: 'category:fruity', label: '水果', category: 'fruity', level: 'category' }
+  const citrus: FlavorChoice = { id: 'subcategory:fruity/citrus', label: '柑橘类', category: 'fruity', subcategory: 'citrus', level: 'subcategory' }
+  const orange = { id: 'orange', label: '甜橙', category: 'fruity' }
+  const berry = { id: 'blueberry', label: '蓝莓', category: 'fruity' }
+  const floral: FlavorChoice = { id: 'category:floral', label: '花香', category: 'floral', level: 'category' }
+  assert.equal(conflictingFlavor(orange, [fruit]), fruit)
+  assert.equal(conflictingFlavor(fruit, [orange]), orange)
+  assert.equal(conflictingFlavor(orange, [citrus]), citrus)
+  assert.equal(conflictingFlavor(citrus, [orange]), orange)
+  assert.equal(conflictingFlavor(berry, [citrus]), undefined)
+  assert.equal(conflictingFlavor(floral, [fruit]), undefined)
+  assert.equal(conflictingFlavor(orange, [orange]), undefined)
+})
+
+test('豆卡主色按风味大类计数，平票保留添加顺序，无风味保留默认配色', () => {
+  const orange = { id: 'orange', label: '甜橙', category: 'fruity' }
+  const lemon = { id: 'lemon', label: '柠檬', category: 'fruity' }
+  const jasmine = { id: 'jasmine', label: '茉莉', category: 'floral' }
+  assert.equal(dominantFlavorColor([orange, jasmine]), '#DF8050')
+  assert.equal(dominantFlavorColor([jasmine, orange]), '#CD79A5')
+  assert.equal(dominantFlavorColor([jasmine, orange, lemon]), '#DF8050')
+  assert.equal(dominantFlavorColor([]), undefined)
+  assert.equal(dominantFlavorColor([{ id: 'legacy', label: '旧风味', category: 'unknown' }]), undefined)
+  assert.equal(flavorEnglish({ id: 'sweet_basic', label: '糖类' }), 'Sugar')
+  assert.equal(flavorEnglish({ id: 'orange', label: '甜橙' }), 'Sweet orange')
+})
+
+test('AI 风味兼容中英文别名和备注中的显式风味段，具体词优先于方向词', () => {
+  const reading = parseBeanCard('名称｜测试豆\nFlavor notes｜Sweet orange、Cardamom、Rosemary、未知香气')
+  assert.ok(reading.flavors?.includes('未知香气'))
+  assert.deepEqual(matchFlavorText(reading.flavors ?? '').map(item => item.id).sort(), ['cardamom', 'orange'])
+  const fallback = parseBeanCard('备注｜生产者资料；风味：白色花香、柑橘类、蜂蜜、未知香气')
+  assert.ok(fallback.flavors?.includes('未知香气'))
+  assert.deepEqual(matchFlavorText(fallback.flavors ?? '').map(item => item.id).sort(), ['category:floral', 'honey', 'subcategory:fruity/citrus'])
+  assert.deepEqual(matchFlavorText('水果、柑橘类、甜橙').map(item => item.id), ['orange'])
+  assert.equal(parseBeanCard('名称｜测试豆\n风味｜甜橙\n风味笔记｜蓝莓').flavors, undefined)
 })
 
 console.log(`\n${passed} 项断言通过\n`)

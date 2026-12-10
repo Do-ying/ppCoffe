@@ -1,3 +1,4 @@
+import flavorNotes from './flavor-notes.json'
 import type { FlavorAxes, FlavorDefect, TempStage } from './types'
 
 /**
@@ -7,12 +8,14 @@ import type { FlavorAxes, FlavorDefect, TempStage } from './types'
  */
 
 export interface FlavorSubcategory {
+  labelEn?: string
   id: string
   label: string
-  descriptors: { id: string; label: string }[]
+  descriptors: { id: string; label: string; labelEn?: string; description?: string; color?: string }[]
 }
 
 export interface FlavorCategory {
+  labelEn?: string
   id: string
   label: string
   color: string
@@ -65,7 +68,9 @@ export const FLAVOR_CATEGORIES: FlavorCategory[] = [
         label: '柑橘',
         descriptors: [
           { id: 'lemon', label: '柠檬' },
-          { id: 'orange', label: '橙子' },
+          { id: 'orange', label: '甜橙' },
+          { id: 'mandarin', label: '砂糖橘' },
+          { id: 'wogan', label: '沃柑' },
           { id: 'bergamot', label: '佛手柑' },
           { id: 'lime', label: '青柠' }
         ]
@@ -313,4 +318,116 @@ export function matchScore(actual: FlavorAxes, baseline: FlavorAxes): number {
   // 平均每轴差 0 分 = 100 分，每轴差 5 分 ≈ 0 分
   const avg = diff / keys.length
   return Math.max(0, Math.min(100, Math.round(100 - avg * 20)))
+}
+
+/** 从豆卡的原文中匹配明确出现的风味词。 */
+export function matchFlavorText(text: string): (FlavorChoice & { categoryLabel: string })[] {
+  const normalized = text.toLowerCase()
+  const aliases: Record<string, string[]> = {
+    orange: ['橙子', '甜橙', 'orange'], mandarin: ['砂糖橘', '砂糖柑', '沙糖柑', 'mandarin'],
+    wogan: ['沃柑'], lemon: ['柠檬', 'lemon'], jasmine: ['茉莉', '茉莉花', 'jasmine'],
+    rose: ['玫瑰', 'rose'], blueberry: ['蓝莓', 'blueberry'], strawberry: ['草莓', 'strawberry'],
+    peach: ['桃子', '白桃', '水蜜桃', 'peach'], honey: ['蜂蜜', 'honey'],
+    chocolate: ['巧克力', 'chocolate'], pineapple: ['菠萝', '凤梨', 'pineapple'],
+    floral: ['白色花香', '白花香', 'white floral', 'floral'], fruity: ['水果', '果香', 'fruity'],
+    citrus: ['柑橘', '柑橘类', 'citrus'], berry: ['莓果', '浆果', 'berry'],
+    sweet_basic: ['糖类', 'sugary'], green: ['草本', '植物感', 'vegetative']
+  }
+  const mentions = (word: string, source = normalized) => {
+    if (!word.trim()) return false
+    if (/^[a-z\s/]+$/i.test(word)) {
+      const escaped = word.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
+      return new RegExp(`(?:^|[^a-z])${escaped}(?=$|[^a-z])`).test(source)
+    }
+    return source.includes(word.toLowerCase())
+  }
+  const words = (item: { id: string; label: string; labelEn?: string }) => [item.label, flavorEnglish(item), ...(aliases[item.id] ?? [])]
+  const matches = (item: { id: string; label: string; labelEn?: string }, source = normalized) => words(item).some(word => mentions(word, source))
+  // Consume specific notes first so “Sweet orange” does not also add “Sweet”.
+  let directions = normalized
+  const specificWords = FLAVOR_CATEGORIES.flatMap(cat => cat.subcategories.flatMap(sub => sub.descriptors.flatMap(words)))
+    .filter(word => mentions(word)).sort((a, b) => b.length - a.length)
+  for (const word of specificWords) {
+    const escaped = word.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
+    directions = /^[a-z\s/]+$/i.test(word)
+      ? directions.replace(new RegExp(`(^|[^a-z])${escaped}(?=$|[^a-z])`, 'g'), '$1 ')
+      : directions.split(word.toLowerCase()).join(' ')
+  }
+  const result: (FlavorChoice & { categoryLabel: string })[] = []
+  FLAVOR_CATEGORIES.forEach(category => {
+    const categoryLabel = flavorCategoryLabel(category)
+    const children: (FlavorChoice & { categoryLabel: string })[] = []
+    category.subcategories.forEach(sub => {
+      const leaves = sub.descriptors.filter(item => matches(item))
+      if (leaves.length) {
+        children.push(...leaves.map(item => ({ ...item, category: category.id, subcategory: sub.id, level: 'descriptor' as const, categoryLabel })))
+      } else if (matches(sub, directions)) {
+        children.push({ id: `subcategory:${category.id}/${sub.id}`, label: flavorSubcategoryLabel(sub), category: category.id, subcategory: sub.id, level: 'subcategory', categoryLabel })
+      }
+    })
+    if (children.length) result.push(...children)
+    else if (matches(category, directions)) result.push({ id: `category:${category.id}`, label: categoryLabel, category: category.id, level: 'category', categoryLabel })
+  })
+  return result
+}
+
+/** Display metadata also supports catalogues created before descriptions were added. */
+export function flavorNote(item: { id: string; label: string; labelEn?: string; description?: string }) {
+  const note = flavorNotes[item.id] as { labelEn: string; description: string } | undefined
+  return { labelEn: item.labelEn ?? note?.labelEn, description: item.description ?? note?.description ?? `类似${item.label}的香气或风味。` }
+}
+
+export function flavorCategoryLabel(item: { id: string; label: string }) {
+  return item.id === 'fruity' ? '水果' : item.label
+}
+
+export function flavorSubcategoryLabel(item: { id: string; label: string }) {
+  return ({ citrus: '柑橘类', berry: '浆果类', stone_fruit: '核果类', tropical: '热带水果' } as Record<string, string>)[item.id] ?? item.label
+}
+
+export interface FlavorChoice {
+  id: string
+  label: string
+  category: string
+  level?: 'category' | 'subcategory' | 'descriptor'
+  subcategory?: string
+}
+
+export function conflictingFlavor(item: FlavorChoice, selected: FlavorChoice[], categories = FLAVOR_CATEGORIES) {
+  const groupOf = (choice: FlavorChoice) => choice.subcategory ?? categories.find(cat => cat.id === choice.category)
+    ?.subcategories.find(group => group.descriptors.some(note => note.id === choice.id))?.id
+  return selected.find(existing => existing.id !== item.id && existing.category === item.category && (
+    existing.level === 'category' || item.level === 'category' ||
+    (groupOf(existing) === groupOf(item) && !!groupOf(item) && (existing.level === 'subcategory' || item.level === 'subcategory'))
+  ))
+}
+
+/** Branch colors shared by the wheel, category chips and selected flavors. */
+export function flavorColor(category: { id: string; color: string }) {
+  return ({ floral: '#CD79A5', fruity: '#DF8050', sour_fermented: '#BD9B4B', green_vegetal: '#789B7B', other: '#82A2B2', roasted: '#AC816E', spices: '#BC8B57', nutty_cocoa: '#B39977', sweet: '#D0AC59' } as Record<string, string>)[category.id] ?? category.color
+}
+
+export function flavorEnglish(item: { id: string; label: string; labelEn?: string }) {
+  const labels: Record<string, string> = {
+    floral: 'Floral', fruity: 'Fruity', sour_fermented: 'Sour / Fermented', green_vegetal: 'Green / Vegetative',
+    other: 'Other', roasted: 'Roasted', spices: 'Spices', nutty_cocoa: 'Nutty / Cocoa', sweet: 'Sweet',
+    floral_light: 'Delicate floral', floral_intense: 'Intense floral', berry: 'Berry', citrus: 'Citrus',
+    stone_fruit: 'Stone fruit', tropical: 'Tropical fruit', fermented: 'Fermented', sour: 'Sour',
+    green: 'Vegetative', distinct: 'Distinct', roast_basic: 'Toasted', roast_deep: 'Dark roast',
+    spice_warm: 'Warm spices', spice_pungent: 'Pungent spices', nutty: 'Nutty', cocoa: 'Cocoa', sweet_basic: 'Sugar'
+  }
+  return item.labelEn ?? labels[item.id] ?? flavorNote(item).labelEn ?? ''
+}
+
+/** The most represented branch supplies the card tint. Ties follow selection order. */
+export function dominantFlavorColor(items: FlavorChoice[], categories = FLAVOR_CATEGORIES) {
+  const counts = new Map<string, number>()
+  items.forEach(item => counts.set(item.category, (counts.get(item.category) ?? 0) + 1))
+  let dominant: FlavorCategory | undefined
+  let most = 0
+  for (const [id, count] of counts) {
+    const category = categories.find(item => item.id === id)
+    if (category && count > most) { dominant = category; most = count }
+  }
+  return dominant ? flavorColor(dominant) : undefined
 }

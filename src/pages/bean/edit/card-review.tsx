@@ -1,3 +1,6 @@
+import { matchFlavorText } from '../../../domain/flavor'
+import FlavorTags from '../../../components/flavor-tags'
+import ActionBar from '../../../components/action-bar'
 import { useState } from 'react'
 import { Button, Checkbox, CheckboxGroup, Label, Text, View } from '@tarojs/components'
 import { BEAN_CARD_FIELDS, type BeanCardReading } from '../../../domain/beanCard'
@@ -14,7 +17,7 @@ export default function BeanCardReview({ reading, display, current, color, onApp
 }) {
   const fields = (Object.keys(BEAN_CARD_FIELDS) as CardField[]).filter(field => reading[field] !== undefined)
   const [selected, setSelected] = useState<string[]>(() => fields.filter(field =>
-    !current[field] || current[field] === display(field, reading[field]!)
+    field === 'flavors' || !current[field] || current[field] === display(field, reading[field]!)
   ))
 
   return (
@@ -37,6 +40,7 @@ export default function BeanCardReview({ reading, display, current, color, onApp
                   <View className="card-review__value">
                     <Text className="card-review__label">{BEAN_CARD_FIELDS[field]}</Text>
                     <Text>{value}</Text>
+                    {field === 'flavors' && <FlavorTags items={matchFlavorText(value)} compact />}
                     {existing && existing !== value && <Text className="card-review__current">当前：{existing}</Text>}
                   </View>
                 </View>
@@ -44,14 +48,14 @@ export default function BeanCardReview({ reading, display, current, color, onApp
             )
           })}
         </CheckboxGroup>
-        <View className="actions">
+        <ActionBar>
           <Button className={`btn btn--primary${selected.length ? '' : ' btn--disabled'}`}
             disabled={selected.length ? undefined : true}
             onClick={() => {
               if (selected.length) onApply(Object.fromEntries(fields.filter(field => selected.includes(field))
                 .map(field => [field, reading[field]])))
             }}>带入已勾选资料</Button>
-        </View>
+        </ActionBar>
       </View>
     </>
   )

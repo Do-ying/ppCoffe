@@ -1,3 +1,4 @@
+import ActionBar from '../../../components/action-bar'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Input, Picker, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
@@ -98,9 +99,9 @@ export default function BeanVisionSettingsPage() {
               onInput={event => setConfig(current => ({ ...current, model: event.detail.value }))} />
           </View>
         </View>
-        <View className="actions">
+        <ActionBar>
           <Button className="btn btn--primary" onClick={save}>保存配置</Button>
-        </View>
+        </ActionBar>
         <View className="block">
           <Text className="section-title">最近调用</Text>
           <View className="form">

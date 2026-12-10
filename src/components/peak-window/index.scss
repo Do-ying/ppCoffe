@@ -63,8 +63,7 @@
   margin-bottom: var(--sp-2);
 }
 
-.peak-editor__modes > *,
-.peak-editor__save {
+.peak-editor__modes > * {
   width: 100%;
   font-size: var(--fs-sm);
   border: 1px solid var(--line);
@@ -73,8 +72,7 @@
   color: var(--text);
 }
 
-.peak-editor__modes > .peak-editor__active,
-.peak-editor .peak-editor__save {
+.peak-editor__modes > .peak-editor__active {
   border-color: var(--signal-dim);
   background: var(--surface-2);
   color: var(--signal);

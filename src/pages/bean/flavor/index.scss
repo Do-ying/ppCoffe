@@ -1,0 +1,17 @@
+@import '../../../styles/parts.scss';
+
+.bean-flavor-page__subtitle { display: block; margin-top: var(--sp-1); }
+.bean-flavor-page__body { padding-bottom: var(--sp-3); }
+.bean-flavor-page__selection-head { display: flex; align-items: center; justify-content: space-between; min-height: 72rpx; }
+.bean-flavor-page__selected { min-height: 88rpx; max-height: 160rpx; margin: 0 0 var(--sp-2); }
+.bean-flavor-page__selected .dim { display: block; padding: var(--sp-2) 0; font-size: var(--fs-sm); }
+.bean-flavor-page__clear { display: flex; align-items: center; min-height: 88rpx; padding: 0 var(--sp-2); margin: 0; background: transparent; color: var(--text-dim); font-size: var(--fs-sm); }
+.bean-flavor-page__clear::after { border: 0; }
+.bean-flavor-page__footer { gap: 0; }
+.bean-flavor-page__footer .btn { width: 100%; border-radius: var(--r-card); min-height: 92rpx; }
+
+.bean-flavor-page__selection-head { gap: var(--sp-2); }
+.bean-flavor-page__selection-head .section-title { display: inline-block; margin: 0; white-space: nowrap; font-size: 27rpx; font-weight: 550; line-height: 1.4; }
+.bean-flavor-page__clear { flex-shrink: 0; font-family: var(--font-sans); font-size: 25rpx; }
+.bean-flavor-page__footer .btn { font-family: var(--font-sans); font-size: 28rpx; font-weight: 500; }
+.bean-flavor-page__clear { width: auto; margin-left: auto; }

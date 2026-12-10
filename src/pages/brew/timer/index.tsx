@@ -1,3 +1,4 @@
+import ActionBar from '../../../components/action-bar'
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Text, View } from '@tarojs/components'
 import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
@@ -180,7 +181,7 @@ export default function BrewTimerPage() {
             </View>
           </>
         )}
-        <View className="timer__actions">
+        <ActionBar className="timer__actions">
           {finished ? <Button className="btn btn--primary" disabled={leaving} onClick={() => void finish()}>记录风味</Button> : (
             <>
               <Button className="btn btn--ghost" disabled={leaving} onClick={() => void finish()}>结束</Button>
@@ -188,7 +189,7 @@ export default function BrewTimerPage() {
               <Button className="btn btn--primary" onClick={toggle}>{running ? '暂停' : '继续'}</Button>
             </>
           )}
-        </View>
+        </ActionBar>
       </View>
     </View>
   )

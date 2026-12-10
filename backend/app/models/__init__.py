@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from .bean import Bean
+from .flavor import FlavorCategory
 from .brew import BrewCurve, BrewRecord
 from .misc import Equipment, Recipe, Upload
 from .mixins import TimestampMixin, to_iso, utcnow
@@ -15,6 +16,7 @@ from .user import User
 
 __all__ = [
     "Bean",
+    "FlavorCategory",
     "BrewCurve",
     "BrewRecord",
     "Equipment",

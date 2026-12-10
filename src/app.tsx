@@ -2,7 +2,7 @@ import { PropsWithChildren } from 'react'
 import { useEffect, useLayoutEffect } from 'react'
 import Taro, { useLaunch } from '@tarojs/taro'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { pageRoute, TAB_PAGES } from './platform/navigation'
+import { confirmPageBack, pageRoute, TAB_PAGES } from './platform/navigation'
 
 import './app.scss'
 
@@ -130,7 +130,7 @@ function useSwipeBack() {
       if (event.touches.length !== 1 || navigating) return
       const target = event.target
       if (target instanceof Element) {
-        if (target.closest('input, textarea, canvas, taro-slider-core, taro-picker-core, .filters')) return
+        if (target.closest('input, textarea, canvas, taro-slider-core, taro-picker-core, .filters, .flavor-picker__wheel')) return
         const scrollView = target.closest('taro-scroll-view-core') as (HTMLElement & { scrollX?: boolean }) | null
         if (scrollView?.scrollX) return
       }
@@ -152,7 +152,9 @@ function useSwipeBack() {
       if (dx < 65 || Math.abs(touch.clientY - began.y) > dx * 0.48 ||
         pageRoute(pages[pages.length - 1]) !== began.route) return
       navigating = true
-      void Taro.navigateBack({ delta: 1 }).catch(() => {}).finally(() => { navigating = false })
+      void confirmPageBack(began.route).then(allowed => {
+        if (allowed) return Taro.navigateBack({ delta: 1 })
+      }).catch(() => {}).finally(() => { navigating = false })
     }
 
     const cancel = () => { swipe = undefined }

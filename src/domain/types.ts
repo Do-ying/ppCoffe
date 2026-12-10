@@ -113,6 +113,8 @@ export interface BrewMethod {
 
 /** 风味轮描述词 */
 export interface FlavorDescriptor {
+  level?: 'category' | 'subcategory' | 'descriptor'
+  subcategory?: string
   id: string
   label: string
   category: string
@@ -297,6 +299,7 @@ export interface Bean {
   /** 库存盘点基准，保存在备份和本地快照中 */
   stockBaseGrams?: number
   tags: string[]
+  flavorGuidance?: { id: string; label: string; category: string; level?: 'category' | 'subcategory' | 'descriptor'; subcategory?: string }[]
   imageUrl?: string | null
   notes?: string
   /** 豆子类型：成品豆 / 生豆；undefined 表示旧数据待确认类型 */

@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { Button, View, Text, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../services'
+import { dominantFlavorColor, FLAVOR_CATEGORIES } from '../../domain/flavor'
+import FlavorTags from '../flavor-tags'
 import { ROAST_LEVEL_LABELS } from '../../domain/types'
 import { restStageInfo } from '../../domain/rest'
 import { usePeakWindows } from '../../store/usePeakWindows'
@@ -50,6 +52,7 @@ export default function BeanLibrary() {
   const [failedCovers, setFailedCovers] = useState<Record<string, string>>({})
   const defaultWindow = usePeakWindows(state => state.defaultWindow)
   const beanWindows = usePeakWindows(state => state.beanWindows)
+  const { data: flavorWheel } = useQuery({ queryKey: ['flavor-wheel'], queryFn: api.flavorWheel })
   const { data: beans } = useQuery({ queryKey: ['beans', 'newest'], queryFn: api.listNewestBeans })
   const { data: brews } = useQuery({ queryKey: ['brews'], queryFn: () => api.listBrews() })
   const { data: roasts } = useQuery({ queryKey: ['roasts'], queryFn: api.listRoasts })
@@ -70,11 +73,15 @@ export default function BeanLibrary() {
       const tone = baseTone === previousTone ? (baseTone + 1) % CARD_TONES.length : baseTone
       previousTone = tone
 
+      const flavorColor = dominantFlavorColor(bean.flavorGuidance ?? [], flavorWheel?.categories?.length ? flavorWheel.categories : FLAVOR_CATEGORIES)
+      const flavorTone = flavorColor?.slice(1).match(/../g)?.map(part => parseInt(part, 16)).join(', ')
       const rest = restStageInfo(bean.kind === 'green' ? bean.restStage?.roastDate : bean.roastDate,
         undefined, beanWindows[bean.id] ?? defaultWindow)
       return {
         bean,
         tone: CARD_TONES[tone],
+        flavorTone,
+        flavorColor,
         stage: rest.stage,
         days: rest.days,
         roastDate: rest.roastDate,
@@ -82,7 +89,7 @@ export default function BeanLibrary() {
         roastCount: (roasts?.items ?? []).filter(roast => roast.beanId === bean.id).length
       }
     })
-  }, [beans, brews, roasts, beanWindows, defaultWindow])
+  }, [beans, brews, roasts, beanWindows, defaultWindow, flavorWheel])
 
   const changeView = (view: BeanView) => {
     setBeanView(view)
@@ -130,10 +137,12 @@ export default function BeanLibrary() {
               </View>
             </View>
             <View className={expanded ? 'bean-list' : 'bean-list bean-list--stacked'}>
-              {rows.map(({ bean, tone, days, stage, roastDate, brewCount, roastCount }) => (
+              {rows.map(({ bean, tone, flavorTone, flavorColor, days, stage, roastDate, brewCount, roastCount }) => (
                 <View
                   className={`bean-card bean-card--${tone}`}
                   key={bean.id}
+                  style={flavorTone ? { '--bean-tone': flavorTone } as CSSProperties : undefined}
+                  data-flavor-color={flavorColor}
                   onClick={() => Taro.navigateTo({ url: `/pages/bean/detail/index?id=${bean.id}` })}
                 >
                   <View className="bean-card__header-line">
@@ -195,6 +204,12 @@ export default function BeanLibrary() {
                         <Text>{brewCount} 冲煮 · {roastCount} 烘焙</Text>
                       </View>
                     </>
+                  )}
+                  {!!bean.flavorGuidance?.length && (
+                    <View className="bean-card__flavors">
+                      <Text className="bean-card__flavors-label">风味</Text>
+                      <FlavorTags items={bean.flavorGuidance} compact />
+                    </View>
                   )}
                   <View className="bean-card__foot">
                     <Text>

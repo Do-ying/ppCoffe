@@ -54,6 +54,8 @@ def _apply_fields(bean: Bean, data: Dict[str, Any]) -> None:
         bean.weight_grams = int(data.get("weightGrams") or 0)
     if "remainingGrams" in data:
         bean.remaining_grams = int(data.get("remainingGrams") or 0)
+    if "flavorGuidance" in data:
+        bean.flavor_guidance = data.get("flavorGuidance") or []
     if "tags" in data:
         bean.tags = data.get("tags") or []
     if "imageUrl" in data:

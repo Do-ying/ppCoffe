@@ -10,7 +10,7 @@ import type {
   RoastCurvePoint
 } from '../domain/types'
 import { BREW_METHODS, METHOD_MAP } from '../domain/methods'
-import { FLAVOR_CATEGORIES, FLAVOR_DEFECTS } from '../domain/flavor'
+import { FLAVOR_CATEGORIES, FLAVOR_DEFECTS, type FlavorCategory } from '../domain/flavor'
 import { diagnose } from '../domain/diagnosis'
 import { generatePlanCurve } from '../domain/curve/generate'
 import { recipeRequest } from '../services/recipeData'
@@ -301,6 +301,7 @@ export interface CoffeeData {
   uploads: BrewImage[]
   restEvents: RestEvent[]
   recipes?: Recipe[]
+  flavorCategories?: FlavorCategory[]
 }
 
 const fixtures: CoffeeData = {
@@ -394,7 +395,7 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
 
     if (url === '/flavor-wheel') {
       // 词库由 domain/flavor 提供，mock 端直接返回本地常量
-      return { version: 'SCA-2016-WCR', categories: FLAVOR_CATEGORIES, defects: FLAVOR_DEFECTS } as T
+      return { version: 'SCA-2016-WCR', categories: db.flavorCategories?.length ? db.flavorCategories : FLAVOR_CATEGORIES, defects: FLAVOR_DEFECTS } as T
     }
 
 

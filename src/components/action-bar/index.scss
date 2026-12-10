@@ -1,0 +1,18 @@
+.action-bar__spacer { height: calc(144rpx + env(safe-area-inset-bottom)); margin-top: var(--sp-4); }
+.action-bar {
+  position: fixed;
+  z-index: 30;
+  right: 0;
+  left: 0;
+  bottom: 0;
+  padding: 16rpx var(--sp-3) calc(20rpx + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+.action-bar__content { display: flex; flex-direction: column; gap: var(--sp-2); }
+.action-bar__content.actions { margin: 0; }
+.action-bar .btn { box-sizing: border-box; width: 100%; min-height: 44PX; height: auto; margin: 0; padding: 16rpx var(--sp-2); border-radius: var(--r-card); font-family: var(--font-sans); line-height: 1.4; }
+.action-bar .btn--primary { color: var(--on-signal); }
+.action-bar__content.recipe-actions { display: grid; grid-template-columns: 1fr 1.7fr; }
+.action-bar__content.timer__actions { display: flex; flex-direction: row; margin: 0; }
+.action-bar__content.brew-calendar__actions { display: flex; flex-direction: row; margin: 0; border: 0; }

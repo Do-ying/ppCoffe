@@ -31,3 +31,14 @@ export async function openSavedBrewFromHome() {
     void Taro.showToast({ title: '记录已保存，详情打开失败', icon: 'none' })
   }
 }
+
+const pageBackGuards = new Map<string, () => Promise<boolean>>()
+
+export function registerPageBackGuard(route: string, guard: () => Promise<boolean>) {
+  pageBackGuards.set(route, guard)
+  return () => { if (pageBackGuards.get(route) === guard) pageBackGuards.delete(route) }
+}
+
+export async function confirmPageBack(route: string) {
+  return pageBackGuards.get(route)?.() ?? true
+}

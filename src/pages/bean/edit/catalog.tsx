@@ -1,3 +1,4 @@
+import ActionBar from '../../../components/action-bar'
 import { useState } from 'react'
 import { Button, Input, Text, View } from '@tarojs/components'
 import { catalogKey, catalogNames, sameCatalogName, type BeanPreset } from '../../../domain/beanPresets'
@@ -65,11 +66,11 @@ export default function CatalogPicker({ label, options, value, location, allowMa
             {manual && <Input className="form__input catalog-search" value={manualValue} onInput={event => setManualValue(event.detail.value)} />}
           </View>
         )}
-        <View className="actions">
+        <ActionBar>
           <Button className={`btn btn--primary${selected ? '' : ' btn--disabled'}`} disabled={selected ? undefined : true} onClick={() => { if (selected) onConfirm(selected) }}>
             {allowManual ? `确认${label}` : '带入资料'}
           </Button>
-        </View>
+        </ActionBar>
       </View>
     </>
   )

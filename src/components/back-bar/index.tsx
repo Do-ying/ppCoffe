@@ -1,6 +1,6 @@
 import { View, Text } from '@tarojs/components'
 import Taro from '@tarojs/taro'
-import { TAB_PAGES } from '../../platform/navigation'
+import { confirmPageBack, pageRoute, TAB_PAGES } from '../../platform/navigation'
 
 import './index.scss'
 
@@ -26,7 +26,9 @@ interface Props {
 export default function BackBar({ label = '返回', fallback = '/pages/home/index' }: Props) {
   if (process.env.TARO_ENV !== 'h5') return null
 
-  const goBack = () => {
+  const goBack = async () => {
+    const pages = Taro.getCurrentPages()
+    if (!(await confirmPageBack(pageRoute(pages[pages.length - 1])))) return
     const stack = Taro.getCurrentPages()
     // 正常路径：从上一页跳进来的，直接回退
     if (stack.length > 1) {

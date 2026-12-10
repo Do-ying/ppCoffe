@@ -66,6 +66,8 @@ class FlavorAxesSchema(BaseSchema):
 
 
 class FlavorDescriptorSchema(BaseSchema):
+    level = fields.String(required=False, validate=validate.OneOf(["category", "subcategory", "descriptor"]))
+    subcategory = fields.String(required=False, allow_none=True)
     id = fields.String(required=True)
     label = fields.String(required=False, allow_none=True)
     category = fields.String(required=False, allow_none=True)
@@ -199,6 +201,7 @@ class BeanCreateSchema(BaseSchema):
     roastDate = fields.String(required=False, allow_none=True)
     weightGrams = fields.Integer(required=False, validate=validate.Range(min=0))
     remainingGrams = fields.Integer(required=False, validate=validate.Range(min=0))
+    flavorGuidance = fields.List(fields.Dict(), required=False)
     tags = fields.List(fields.String(), required=False)
     imageUrl = fields.String(required=False, allow_none=True)
     notes = fields.String(required=False, allow_none=True)
@@ -227,6 +230,7 @@ class BeanUpdateSchema(BaseSchema):
     roastDate = fields.String(required=False, allow_none=True)
     weightGrams = fields.Integer(required=False, validate=validate.Range(min=0))
     remainingGrams = fields.Integer(required=False, validate=validate.Range(min=0))
+    flavorGuidance = fields.List(fields.Dict(), required=False)
     tags = fields.List(fields.String(), required=False)
     imageUrl = fields.String(required=False, allow_none=True)
     notes = fields.String(required=False, allow_none=True)
