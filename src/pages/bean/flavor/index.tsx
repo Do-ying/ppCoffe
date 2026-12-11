@@ -7,6 +7,7 @@ import BackBar from '../../../components/back-bar'
 import FlavorPicker, { type FlavorSelection } from '../../../components/flavor-picker'
 import FlavorTags from '../../../components/flavor-tags'
 import { registerPageBackGuard, pageRoute } from '../../../platform/navigation'
+import { useFlavorCatalog } from '../../../store/useFlavorCatalog'
 import { conflictingFlavor } from '../../../domain/flavor'
 import { api } from '../../../services'
 import { useResolvedTheme } from '../../../store/useTheme'
@@ -24,6 +25,7 @@ export default function BeanFlavorPage() {
   const isEdit = params.source === 'bean-edit'
   const channel = useMemo(() => isEdit ? Taro.getCurrentInstance().page?.getOpenerEventChannel?.() : undefined, [isEdit])
   const cache = useQueryClient()
+  const { categories } = useFlavorCatalog()
   const [saving, setSaving] = useState(false)
   const busy = useRef(false)
   const initial = useRef<FlavorSelection[]>(isBrew ? [...useBrewDraft.getState().draft.descriptors] : [])
@@ -52,7 +54,7 @@ export default function BeanFlavorPage() {
   const toggleFlavor = (item: FlavorSelection) => {
     if (busy.current) return
     if (!pending?.some(entry => entry.id === item.id)) {
-      const conflict = conflictingFlavor(item, pending ?? [])
+      const conflict = conflictingFlavor(item, pending ?? [], categories)
       if (conflict) { void Taro.showToast({ title: `请先移除「${conflict.label}」`, icon: 'none' }); return }
     }
     setPending(current => current?.some(entry => entry.id === item.id)

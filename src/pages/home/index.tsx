@@ -11,26 +11,33 @@ import { usePeakWindows } from '../../store/usePeakWindows'
 import Icon from '../../components/icon'
 import BeanLibrary from '../../components/bean-library'
 import PeakWindowSummary from '../../components/peak-window/summary'
+import { finishedBean, roastedStock } from '../../domain/stock'
+import { calendarDate, restStageInfo } from '../../domain/rest'
+import { ROAST_LEVEL_LABELS } from '../../domain/types'
 
 export default function HomePage() {
   useDidShow(openSavedBrewFromHome)
   const [openPeak, setOpenPeak] = useState<string>()
+  const [openBatch, setOpenBatch] = useState<string>()
   const { themeClass } = useResolvedTheme()
   const { data: summary } = useQuery({ queryKey: ['summary'], queryFn: api.statsSummary })
   const { data: beans } = useQuery({ queryKey: ['beans'], queryFn: api.listBeans })
   const { data: equipment } = useQuery({ queryKey: ['equipment'], queryFn: api.listEquipment })
+  const { data: roasts } = useQuery({ queryKey: ['roasts'], queryFn: api.listRoasts })
+  const { data: brews } = useQuery({ queryKey: ['brews', 'stock'], queryFn: api.listAllBrews })
 
   const defaultWindow = usePeakWindows(s => s.defaultWindow)
   const beanWindows = usePeakWindows(s => s.beanWindows)
 
   const go = (url: string) => Taro.navigateTo({ url })
 
-  const resting = [
-    ...(summary?.restingBeans ?? []),
-    ...(beans?.items ?? []).filter(b => b.kind === 'purchased_roasted' && !b.roastDate).map(b => ({
-      beanId: b.id, name: b.name, roastDate: null, roastBatchId: undefined, batchNo: undefined
-    }))
-  ]
+  const activeBeans = (beans?.items ?? []).filter(bean => !(roasts && brews && finishedBean(bean, roasts.items, brews.items)))
+  const resting = activeBeans.map(bean => ({ bean,
+    batches: (roasts?.items ?? []).filter(roast => roast.beanId === bean.id && roast.completed
+      && roastedStock(roast, brews?.items ?? []) > 0)
+      .sort((a, b) => Date.parse(b.roastDate) - Date.parse(a.roastDate) || b.id.localeCompare(a.id))
+  })).filter(({ bean, batches }) => bean.kind === 'green' ? batches.length > 0
+    : bean.kind === 'purchased_roasted' && (bean.remainingGrams == null || bean.remainingGrams > 0))
   const openRecords = () => Taro.switchTab({ url: '/pages/brew/list/index' })
 
   return (
@@ -74,7 +81,7 @@ export default function HomePage() {
               <Icon name="bean" size={24} />
               <Text className="eyebrow">豆仓</Text>
             </View>
-            <Text className="stat__value mono">{beans?.items.length ?? 0}</Text>
+            <Text className="stat__value mono">{activeBeans.length}</Text>
             <Text className="stat__unit">支</Text>
           </Button>
         </View>
@@ -82,20 +89,37 @@ export default function HomePage() {
         {/* 养豆提醒 */}
         <View className="block">
           <View className="section-title-row"><Text className="section-title">养豆状态</Text><Text className="home-english">Resting</Text></View>
-          {resting.length ? resting.map(bean => {
-            const key = bean.roastBatchId ?? bean.beanId
-            const batchQuery = bean.roastBatchId ? `&roastBatchId=${encodeURIComponent(bean.roastBatchId)}` : ''
+          {!(beans && roasts && brews) ? <View className="home-rest-empty dim">正在汇总养豆状态…</View>
+            : resting.length ? resting.map(({ bean, batches }) => {
+            if (bean.kind === 'green') {
+              const peaks = batches.filter(roast => restStageInfo(roast.roastDate, undefined, roast.peakWindow ?? defaultWindow).stage === 'peak').length
+              return <View key={bean.id} className="home-rest-group">
+                <Button className="home-rest-group__head" aria-expanded={openPeak === bean.id}
+                  onClick={() => { setOpenPeak(current => current === bean.id ? undefined : bean.id); setOpenBatch(undefined) }}>
+                  <View className="home-rest-group__copy"><Text className="home-rest-group__name">{bean.name}</Text>
+                    <Text className="dim home-rest-group__count">{batches.length} 炉养豆记录 · {peaks} 炉在赏味期</Text></View>
+                  <View className={`home-rest-group__arrow${openPeak === bean.id ? ' home-rest-group__arrow--open' : ''}`} />
+                </Button>
+                {openPeak === bean.id && <View className="home-rest-group__batches">
+                  {batches.map(roast => <PeakWindowSummary key={roast.id} name={roast.batchNo}
+                    subtitle={[calendarDate(new Date(roast.roastDate)), roast.roastLevel && ROAST_LEVEL_LABELS[roast.roastLevel], `剩余 ${roastedStock(roast, brews.items)} g`].filter(Boolean).join(' · ')}
+                    date={roast.roastDate} window={roast.peakWindow ?? defaultWindow}
+                    expanded={openBatch === roast.id} onToggle={() => setOpenBatch(current => current === roast.id ? undefined : roast.id)}
+                    detailLabel="本炉详情" onDetails={() => go(`/pages/curve/index/index?beanId=${encodeURIComponent(bean.id)}&roastId=${encodeURIComponent(roast.id)}`)}
+                    onBrew={() => go(`/pages/brew/bean/index?beanId=${encodeURIComponent(bean.id)}&roastBatchId=${encodeURIComponent(roast.id)}`)} />)}
+                </View>}
+              </View>
+            }
             return (
               <PeakWindowSummary
-                key={key}
+                key={bean.id}
                 name={bean.name}
-                batchNo={bean.batchNo}
                 date={bean.roastDate}
-                window={beanWindows[bean.beanId] ?? defaultWindow}
-                expanded={openPeak === key}
-                onToggle={() => setOpenPeak(current => current === key ? undefined : key)}
-                onDetails={() => go(`/pages/bean/detail/index?id=${encodeURIComponent(bean.beanId)}${batchQuery}`)}
-                onBrew={() => go(`/pages/brew/bean/index?beanId=${encodeURIComponent(bean.beanId)}${batchQuery}`)}
+                window={beanWindows[bean.id] ?? defaultWindow}
+                expanded={openPeak === bean.id}
+                onToggle={() => setOpenPeak(current => current === bean.id ? undefined : bean.id)}
+                onDetails={() => go(`/pages/bean/detail/index?id=${encodeURIComponent(bean.id)}`)}
+                onBrew={() => go(`/pages/brew/bean/index?beanId=${encodeURIComponent(bean.id)}`)}
               />
             )
           }) : <View className="home-rest-empty dim">暂无养豆记录</View>}

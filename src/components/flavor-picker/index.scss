@@ -55,7 +55,7 @@
 .flavor-picker__double-hint { display: block; text-align: center; margin-top: 12rpx; font-size: 22rpx; color: var(--text-mute); }
 .flavor-picker__back, .flavor-picker__broad-add { flex: 0 0 auto; width: auto; }
 .flavor-picker__card { border-width: 1px; }
-.flavor-picker__broad { align-items: center; padding: 22rpx 24rpx; border-radius: 24rpx; background: var(--surface); }
+.flavor-picker__broad { align-items: center; padding: 22rpx 24rpx; border-radius: 24rpx; background: var(--surface); touch-action: manipulation; }
 .flavor-picker__broad-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 5rpx; }
 .flavor-picker__broad-label { font-size: 21rpx; color: var(--text-mute); }
 .flavor-picker__broad-name { font-size: 28rpx; font-weight: 550; }
@@ -67,3 +67,6 @@
 .flavor-picker__crumb { display: inline-flex; align-items: center; justify-content: center; flex: 0 1 auto; min-width: 88rpx; width: auto; min-height: 88rpx; margin: 0; padding: 0 12rpx; background: transparent; color: var(--text); font-family: var(--font-sans); font-size: 25rpx; font-weight: 500; line-height: 1.4; white-space: normal; text-align: left; }
 .flavor-picker__crumb:focus-visible { outline: 2px solid var(--text-dim); outline-offset: -2px; border-radius: 14rpx; }
 .flavor-picker__path-separator { flex-shrink: 0; margin: 0 2rpx; color: var(--text-dim); font-size: 25rpx; line-height: 1.4; }
+
+.flavor-picker__nav-leading.flavor-picker__nav-leading { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.flavor-picker__leaf-hint { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); margin-top: var(--sp-3); border-radius: var(--r-card); background: var(--surface); color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.7; }

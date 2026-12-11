@@ -7,9 +7,10 @@ const LABELS = {
   resting: '养豆中', peak: '赏味期', fading: '赏味期已过', unknown: '烘焙日期未知'
 }
 
-export default function PeakWindowSummary({ name, batchNo, date, window, expanded = true, onToggle, onBrew, onDetails, detailLabel = '豆子详情' }: {
+export default function PeakWindowSummary({ name, batchNo, subtitle, date, window, expanded = true, onToggle, onBrew, onDetails, detailLabel = '豆子详情' }: {
   name: string
   batchNo?: string
+  subtitle?: string
   date?: string | null
   window: PeakWindow
   expanded?: boolean
@@ -27,6 +28,7 @@ export default function PeakWindowSummary({ name, batchNo, date, window, expande
       <View className="peak-summary__identity">
         <Text className="peak-summary__name">{name}</Text>
         {batchNo && <Text className="peak-summary__batch">炉次 {batchNo}</Text>}
+        {subtitle && <Text className="peak-summary__batch">{subtitle}</Text>}
       </View>
       <View className="peak-summary__status">
         <Text className={`peak-summary__chip peak-summary__chip--${stage}`}>{LABELS[stage]}</Text>

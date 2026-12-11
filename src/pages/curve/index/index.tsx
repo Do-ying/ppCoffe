@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
-import { View, Text, ScrollView } from '@tarojs/components'
+import { Button, View, Text, ScrollView } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../services'
 import { BREW_METHODS } from '../../../domain/methods'
 import { curveStats } from '../../../domain/curve/generate'
-import { roastCurveStats } from '../../../domain/curve/roast'
+import { developmentSeconds, roastCurveStats } from '../../../domain/curve/roast'
 import { ROAST_EVENT_LABELS, ROAST_LEVEL_LABELS } from '../../../domain/types'
 import CurveChart from '../../../components/chart/CurveChart'
 import RoastCurveChart from '../../../components/chart/RoastCurveChart'
@@ -13,13 +13,15 @@ import { useResolvedTheme } from '../../../store/useTheme'
 import { useRoasting } from '../../../store/useRoasting'
 import { chartPalette } from '../../../styles/colors'
 import BackBar from '../../../components/back-bar'
+import PeakWindowCard from '../../../components/peak-window/card'
+import { confirmRoastDeletion } from '../../../platform/roastActions'
 
 import './index.scss'
 
 const durationLabel = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`
 
 function CurveMetrics({ rows }: { rows: { name: string; value: string }[] }) {
-  return <View className="curve-metrics">
+  return <View className={`curve-metrics${rows.length === 4 ? ' curve-metrics--four' : ''}`}>
     {rows.map(row => <View className="curve-metrics__item" key={row.name}>
       <Text className="dim">{row.name}</Text><Text className="curve-metrics__value">{row.value}</Text>
     </View>)}
@@ -41,6 +43,7 @@ export default function CurvePage() {
   const [tab, setTab] = useState<'brew' | 'roast'>(roastId ? 'roast' : 'brew')
   const [selectedBrewId, setSelectedBrewId] = useState('')
   const [selectedRoastId, setSelectedRoastId] = useState(roastId ?? '')
+  const [deletingRoast, setDeletingRoast] = useState(false)
 
   const { data: brews } = useQuery({
     queryKey: beanId ? ['beanBrews', beanId] : ['brews'],
@@ -99,27 +102,16 @@ export default function CurvePage() {
 
   const brewStats = selected ? curveStats(selected.curve) : null
   const roastStats = roastCurveStats(selectedRoast?.curve?.points ?? [])
+  const development = selectedRoast ? developmentSeconds(selectedRoast.events, selectedRoast.developmentSeconds) : undefined
   const displayBean = bean ?? beans?.items.find(item => item.id === (tab === 'brew' ? selected?.beanId : selectedRoast?.beanId))
   const removeRoast = async () => {
-    if (!selectedRoast) return
-    const { confirm } = await Taro.showModal({
-      title: '删除烘焙批次',
-      content: `删除「${selectedRoast.batchNo}」后，账面生豆将恢复 ${selectedRoast.completed ? selectedRoast.greenGrams : 0} 克。`,
-      confirmText: '删除'
-    })
-    if (!confirm) return
+    if (!selectedRoast || deletingRoast) return
+    setDeletingRoast(true)
     try {
-      await api.deleteRoast(selectedRoast.id)
-      setSelectedRoastId('')
-      void queryClient.invalidateQueries({ queryKey: ['bean', beanId] })
-      void queryClient.invalidateQueries({ queryKey: ['beanRoasts', beanId] })
-      void queryClient.invalidateQueries({ queryKey: ['roasts'] })
-      void queryClient.invalidateQueries({ queryKey: ['beans'] })
-      void queryClient.invalidateQueries({ queryKey: ['summary'] })
-      Taro.showToast({ title: '已删除', icon: 'success' })
-    } catch (error: unknown) {
-      Taro.showToast({ title: error instanceof Error ? error.message : '删除失败', icon: 'none' })
-    }
+      if (await confirmRoastDeletion(selectedRoast, queryClient)) {
+        await Taro.redirectTo({ url: `/pages/bean/detail/index?id=${encodeURIComponent(selectedRoast.beanId)}` })
+      }
+    } finally { setDeletingRoast(false) }
   }
 
   return (
@@ -238,6 +230,8 @@ export default function CurvePage() {
               ))}
             </ScrollView>
 
+            {displayBean?.kind === 'green' && selectedRoast.completed && <PeakWindowCard key={selectedRoast.id} bean={displayBean} roastBatch={selectedRoast} />}
+
             <View className="chart-box">
               <View className="curve-chart-heading">
                 <Text>炉次曲线 <Text className="curve-english">Roast profile</Text></Text>
@@ -253,6 +247,7 @@ export default function CurvePage() {
                 points={selectedRoast.curve?.points ?? []}
                 events={selectedRoast.events}
                 height={280}
+                developmentSeconds={development}
                 overlays={roastOverlay ? [roastOverlay] : []}
               />
               <View className="stage-legend curve-caption">
@@ -265,24 +260,23 @@ export default function CurvePage() {
             <CurveMetrics rows={[
               { name: '总时长', value: durationLabel(selectedRoast.totalSeconds) },
               { name: '下豆温度', value: `${selectedRoast.events.find(event => event.type === 'drop')?.temperature ?? '—'} °C` },
-              { name: '发展比 DTR', value: `${selectedRoast.dtrPercent}%` }
+              { name: '发展比 DTR', value: development == null ? '未记录' : `${selectedRoast.dtrPercent}%` },
+              { name: '发展时长', value: development == null ? '未记录' : durationLabel(development) }
             ]} />
 
-            {bean?.kind === 'green' && <View className="curve-actions">
-              {selectedRoast.completed && <>
+            <View className="curve-actions">
+              {displayBean?.kind === 'green' && selectedRoast.completed && <>
                 <View className="btn btn--primary" onClick={() => Taro.navigateTo({
-                  url: `/pages/brew/bean/index?beanId=${beanId}&roastBatchId=${selectedRoast.id}`
+                  url: `/pages/brew/bean/index?beanId=${selectedRoast.beanId}&roastBatchId=${selectedRoast.id}`
                 })}>用这炉冲煮</View>
                 <View className="btn btn--ghost" onClick={() => Taro.navigateTo({
-                  url: `/pages/bean/rest/index?beanId=${beanId}&roastBatchId=${selectedRoast.id}`
+                  url: `/pages/bean/rest/index?beanId=${selectedRoast.beanId}&roastBatchId=${selectedRoast.id}`
                 })}>养豆事件</View>
               </>}
-              {roastingEnabled && <View className="btn btn--ghost" onClick={async () => {
-                const choice = await Taro.showActionSheet({ itemList: ['更正炉次', '删除炉次'] }).catch(() => undefined)
-                if (choice?.tapIndex === 0) void Taro.navigateTo({ url: `/pages/roast/edit/index?beanId=${beanId}&id=${selectedRoast.id}` })
-                if (choice?.tapIndex === 1) void removeRoast()
-              }}>炉次操作</View>}
-            </View>}
+              {roastingEnabled && <Button className="btn btn--ghost" style={{ color: 'var(--text)' }} disabled={deletingRoast}
+                onClick={() => void Taro.navigateTo({ url: `/pages/roast/edit/index?beanId=${selectedRoast.beanId}&id=${selectedRoast.id}` })}>更正炉次</Button>}
+              <Button className="btn btn--ghost danger" style={{ color: 'var(--danger)' }} disabled={deletingRoast} onClick={() => void removeRoast()}>{deletingRoast ? '处理中…' : '删除炉次'}</Button>
+            </View>
 
             <View className="block">
               <Text className="section-title">烘焙指标</Text>
@@ -299,7 +293,7 @@ export default function CurvePage() {
                       selectedRoast.totalSeconds % 60
                     ).padStart(2, '0')}`
                   },
-                  { label: '发展比 DTR', value: `${selectedRoast.dtrPercent}%` },
+                  { label: '发展比 DTR', value: development == null ? '未记录' : `${selectedRoast.dtrPercent}%` },
                   { label: '峰值豆温', value: `${roastStats.maxBt}℃` },
                   { label: '峰值 RoR', value: `${roastStats.peakRor}℃/min` },
                   {
@@ -316,7 +310,9 @@ export default function CurvePage() {
             </View>
 
             <View className="block">
-              <Text className="section-title">事件标记</Text>
+              <View className="block__head"><Text className="section-title">事件标记</Text>
+                {roastingEnabled && <Button className="btn btn--ghost" onClick={() => void Taro.navigateTo({ url: `/pages/roast/edit/index?beanId=${selectedRoast.beanId}&id=${selectedRoast.id}&events=1` })}>补充事件节点</Button>}
+              </View>
               <View className="panel panel--flush">
                 {selectedRoast.events.map((e, i) => (
                   <View className={i > 0 ? 'list-row list-row--bordered' : 'list-row'} key={e.type}>

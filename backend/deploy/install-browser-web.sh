@@ -22,7 +22,7 @@ curl -fsS "$api_origin/api/v1/health" | grep -q '"ok":true'
 release=$(mktemp -d "$root/.release-browser.XXXXXX")
 revision=$(printf '%.12s' "$checksum")
 base_image="ppcoffe/web:browser-previous-$(printf '%.12s' "${previous#sha256:}")"
-image="ppcoffe/web:browser-only-1.0.0-$revision"
+image="ppcoffe/web:browser-only-1.0.1-$revision"
 mkdir "$release/pocket"
 tar -xzf "$archive" -C "$release/pocket"
 test -s "$release/pocket/sw.js"

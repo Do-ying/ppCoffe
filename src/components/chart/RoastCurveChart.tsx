@@ -23,6 +23,7 @@ export interface RoastCurveChartProps {
   points: RoastCurvePoint[]
   events: RoastEvent[]
   height?: number
+  developmentSeconds?: number
   /** 叠加对比批次 */
   overlays?: { label: string; points: RoastCurvePoint[]; color?: string }[]
 }
@@ -31,6 +32,7 @@ export default function RoastCurveChart({
   points,
   events,
   height = 280,
+  developmentSeconds,
   overlays = []
 }: RoastCurveChartProps) {
   const canvasId = useMemo(() => `pp_roast_${++chartSeq}`, [])
@@ -54,14 +56,14 @@ export default function RoastCurveChart({
 
     const padL = 36
     const padR = 46
-    const padT = 26
+    const padT = 80
     const padB = 30
     const w = width - padL - padR
     const h = height - padT - padB
 
     const allPoints = [...points, ...overlays.flatMap(o => o.points)]
-    const maxT = Math.max(...allPoints.map(p => p.t), 1)
-    const temperatures = allPoints.flatMap(p => [p.bt, p.et]).filter(Number.isFinite)
+    const maxT = Math.max(...allPoints.map(p => p.t), ...events.map(e => e.atSecond), 1)
+    const temperatures = [...allPoints.flatMap(p => [p.bt, p.et]), ...events.map(e => e.temperature)].filter(Number.isFinite)
     const minTemp = Math.floor(Math.min(...temperatures, 100) / 20) * 20
     const maxTemp = Math.ceil(Math.max(...temperatures, minTemp + 20) / 20) * 20
     const minRor = Math.floor(Math.min(...allPoints.map(p => p.ror).filter(Number.isFinite), 0) / 5) * 5
@@ -76,10 +78,11 @@ export default function RoastCurveChart({
     const de = events.find(e => e.type === 'dryEnd')
     const fc = events.find(e => e.type === 'firstCrack')
     const drop = events.find(e => e.type === 'drop')
+    const developmentStart = fc?.atSecond ?? (drop && developmentSeconds != null ? drop.atSecond - developmentSeconds : undefined)
     const bands: { from: number; to: number; color: string }[] = []
     if (de) bands.push({ from: 0, to: de.atSecond, color: C.signal })
-    if (de && fc) bands.push({ from: de.atSecond, to: fc.atSecond, color: C.amber })
-    if (fc && drop) bands.push({ from: fc.atSecond, to: drop.atSecond, color: rorColor })
+    if (de && developmentStart != null && developmentStart >= de.atSecond) bands.push({ from: de.atSecond, to: developmentStart, color: C.amber })
+    if (drop && developmentStart != null) bands.push({ from: developmentStart, to: drop.atSecond, color: rorColor })
     bands.forEach(b => {
       ctx.setFillStyle(b.color)
       ctx.setGlobalAlpha(0.1)
@@ -184,9 +187,10 @@ export default function RoastCurveChart({
     })
     ctx.stroke()
 
-    // 事件标记（标签上下错开，避免密集时重叠）
-    ctx.setFontSize(9)
-    events.forEach((e, idx) => {
+    // 标签分四行避让，新增节点同时标出录入温度的位置。
+    ctx.setFontSize(10)
+    const labelEnds = [-Infinity, -Infinity, -Infinity, -Infinity]
+    ;[...events].sort((a, b) => a.atSecond - b.atSecond).forEach(e => {
       const x = X(e.atSecond)
       ctx.setStrokeStyle(C.lineStrong)
       ctx.setLineWidth(1)
@@ -196,9 +200,18 @@ export default function RoastCurveChart({
       ctx.lineTo(x, padT + h)
       ctx.stroke()
       ctx.setLineDash([], 0)
+      ctx.setFillStyle(C.signal)
+      ctx.beginPath()
+      ctx.arc(x, Y(e.temperature), 3, 0, Math.PI * 2)
+      ctx.fill()
       ctx.setFillStyle(C.textDim)
-      const labelY = padT + 9 + (idx % 2) * 13
-      ctx.fillText(ROAST_EVENT_LABELS[e.type], Math.min(x + 3, width - 46), labelY)
+      const label = ROAST_EVENT_LABELS[e.type]
+      const labelWidth = label.length * 10
+      const labelX = Math.max(padL, Math.min(x - labelWidth / 2, padL + w - labelWidth))
+      const available = labelEnds.findIndex(end => end + 5 <= labelX)
+      const lane = available >= 0 ? available : labelEnds.indexOf(Math.min(...labelEnds))
+      labelEnds[lane] = labelX + labelWidth
+      ctx.fillText(label, labelX, 28 + lane * 14)
     })
 
     ctx.draw()

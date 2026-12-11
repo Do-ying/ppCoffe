@@ -7,6 +7,12 @@ export interface PeakWindow {
 
 export const DEFAULT_PEAK_WINDOW: PeakWindow = { startDay: 7, endDay: 21 }
 
+export function validPeakWindow(value: unknown): value is PeakWindow {
+  const window = value as PeakWindow | null | undefined
+  return !!window && Number.isSafeInteger(window.startDay) && Number.isSafeInteger(window.endDay)
+    && window.startDay >= 0 && window.endDay >= window.startDay
+}
+
 export const REST_STAGE_LABELS: Record<RestStage, string> = {
   resting: '养豆期',
   peak: '赏味期',

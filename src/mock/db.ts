@@ -10,13 +10,13 @@ import type {
   RoastCurvePoint
 } from '../domain/types'
 import { BREW_METHODS, METHOD_MAP } from '../domain/methods'
-import { FLAVOR_CATEGORIES, FLAVOR_DEFECTS, type FlavorCategory } from '../domain/flavor'
+import { FLAVOR_CATEGORIES, FLAVOR_DEFECTS, validateFlavorCategories, upgradeFlavorColors, type FlavorCategory } from '../domain/flavor'
 import { diagnose } from '../domain/diagnosis'
 import { generatePlanCurve } from '../domain/curve/generate'
 import { recipeRequest } from '../services/recipeData'
 import type { Recipe } from '../domain/types'
-import { generateRoastCurve } from '../domain/curve/roast'
-import { restStageInfo } from '../domain/rest'
+import { generateRoastCurve, computeRoastMetrics, developmentSeconds } from '../domain/curve/roast'
+import { restStageInfo, validPeakWindow } from '../domain/rest'
 import { purchasedGramsUsed, purchasedStock } from '../domain/stock'
 import { paginateBrews } from '../domain/brewPagination'
 import type { RequestOptions, Transport } from '../services/http'
@@ -331,9 +331,9 @@ const fixtures: CoffeeData = {
 /** 豆子响应补全：库存汇总 + 每克成本 + 养豆阶段（与后端 app/api/beans.py 的 _bean_payload 对齐）。 */
 function beanPayload(bean: Bean, db: CoffeeData): Bean {
   const roasts = db.roasts.filter(r => r.beanId === bean.id)
-  const used = roasts
+  const used = Number(roasts
     .filter(r => r.completed !== false && (r.greenGrams || 0) > 0)
-    .reduce((sum, r) => sum + (r.greenGrams || 0), 0)
+    .reduce((sum, r) => sum + (r.greenGrams || 0), 0).toFixed(2))
   const purchased = bean.weightGrams || 0
   const isGreen = bean.kind === 'green'
   const pending = isGreen && (used > purchased || roasts.some(r => !(0 < r.outGrams && r.outGrams <= r.greenGrams)))
@@ -354,7 +354,7 @@ function beanPayload(bean: Bean, db: CoffeeData): Bean {
       ? db.uploads.find(upload => upload.objectKey === bean.sourceFileKey)?.url ?? bean.imageUrl
       : bean.imageUrl,
     usedGreenGrams: isGreen ? (pending ? undefined : used) : undefined,
-    remainingGrams: isGreen ? (pending ? undefined : Math.max(purchased - used, 0))
+    remainingGrams: isGreen ? (pending ? undefined : Math.max(Number((purchased - used).toFixed(2)), 0))
       : bean.kind === 'purchased_roasted' ? purchasedStock(bean, db.brews) : bean.remainingGrams,
     stockPending: isGreen ? pending : false,
     costPerGram,
@@ -394,8 +394,11 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
     }
 
     if (url === '/flavor-wheel') {
-      // 词库由 domain/flavor 提供，mock 端直接返回本地常量
-      return { version: 'SCA-2016-WCR', categories: db.flavorCategories?.length ? db.flavorCategories : FLAVOR_CATEGORIES, defects: FLAVOR_DEFECTS } as T
+      if (method === 'PATCH') {
+        validateFlavorCategories(body.categories)
+        db.flavorCategories = upgradeFlavorColors(JSON.parse(JSON.stringify(body.categories)))
+      }
+      return { version: 'SCA-2016-WCR', categories: upgradeFlavorColors(db.flavorCategories ?? FLAVOR_CATEGORIES), defects: FLAVOR_DEFECTS } as T
     }
 
 
@@ -596,6 +599,11 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
             }
           : undefined
       } as RoastBatch
+      if (roast.peakWindow != null && (!roast.completed || !validPeakWindow(roast.peakWindow))) {
+        throw new Error('赏味期须绑定已完成炉次，结束日不得早于开始日')
+      }
+      Object.assign(roast, computeRoastMetrics(roast), { developmentSeconds: developmentSeconds(roast.events ?? [], roast.developmentSeconds) })
+        if (roast.developmentSeconds != null && (!Number.isInteger(roast.developmentSeconds) || roast.developmentSeconds < 0 || roast.developmentSeconds > roast.totalSeconds)) throw new Error('发展时长不能超过总时长')
       db.roasts.unshift(roast)
       return roast as T
     }
@@ -610,20 +618,35 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
       const index = db.roasts.findIndex(roast => roast.id === id)
       if (index < 0) notFound('烘焙批次')
       if (method === 'DELETE') {
-        if (db.brews.some(brew => brew.roastBatchId === id) ||
-          db.restEvents.some(event => event.roastBatchId === id)) {
+        const cascade = params?.cascade === true || params?.cascade === 'true'
+        if (!cascade && (db.brews.some(brew => brew.roastBatchId === id) ||
+          db.restEvents.some(event => event.roastBatchId === id))) {
           throw new Error('请先处理关联的冲煮和养豆记录')
+        }
+        if (cascade) {
+          db.brews = db.brews.filter(brew => brew.roastBatchId !== id)
+          db.restEvents = db.restEvents.filter(event => event.roastBatchId !== id)
         }
         db.roasts.splice(index, 1)
         return { ok: true } as T
       }
-      const roast = { ...db.roasts[index], ...body }
+      const roast = { ...db.roasts[index], ...body } as RoastBatch
+      if (Array.isArray(body.curve)) roast.curve = { ...db.roasts[index].curve, source: 'keypoint', points: body.curve, events: roast.events }
+      else if (roast.curve) roast.curve = { ...roast.curve, events: roast.events }
+      roast.completed = !!roast.events?.some(event => event.type === 'drop' && event.atSecond > 0) && 0 < roast.outGrams && roast.outGrams <= roast.greenGrams
+      if (!roast.completed && (db.brews.some(item => item.roastBatchId === id) || db.restEvents.some(item => item.roastBatchId === id))) {
+        throw new Error('已有冲煮或养豆记录的炉次须保持已完成')
+      }
+      if (roast.peakWindow != null && (!roast.completed || !validPeakWindow(roast.peakWindow))) {
+        throw new Error('赏味期须绑定已完成炉次，结束日不得早于开始日')
+      }
       const parent = db.beans.find(bean => bean.id === roast.beanId)
       if (parent?.kind === 'green' && body.greenGrams != null) {
         const available = (beanPayload(parent, db).remainingGrams ?? 0) + db.roasts[index].greenGrams
-        if (roast.greenGrams > available) throw new Error('生豆用量超出购入克数')
+        if (Number(roast.greenGrams.toFixed(2)) > Number(available.toFixed(2))) throw new Error('生豆用量超出购入克数')
       }
-      roast.weightLossPercent = (roast.greenGrams - roast.outGrams) / roast.greenGrams * 100
+      Object.assign(roast, computeRoastMetrics(roast), { developmentSeconds: developmentSeconds(roast.events ?? [], roast.developmentSeconds) })
+        if (roast.developmentSeconds != null && (!Number.isInteger(roast.developmentSeconds) || roast.developmentSeconds < 0 || roast.developmentSeconds > roast.totalSeconds)) throw new Error('发展时长不能超过总时长')
       db.roasts[index] = roast
       return roast as T
     }

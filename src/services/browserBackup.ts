@@ -1,3 +1,4 @@
+import { validateFlavorCategories, upgradeFlavorColors } from '../domain/flavor'
 import type { CoffeeData } from '../mock/db'
 import { readBrowserData, replaceBrowserData } from './browser'
 
@@ -41,6 +42,11 @@ export async function readBrowserBackup(file: File) {
     }
     return [name, records]
   })) as unknown as CoffeeData
+
+  if (backup.data.flavorCategories !== undefined) {
+    validateFlavorCategories(backup.data.flavorCategories)
+    data.flavorCategories = upgradeFlavorColors(backup.data.flavorCategories)
+  }
 
   const images = backup.format === format ? backup.images : []
   if (!Array.isArray(images) || images.some(image => typeof image?.key !== 'string' ||

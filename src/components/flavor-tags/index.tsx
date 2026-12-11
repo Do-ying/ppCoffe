@@ -1,7 +1,6 @@
 import { View } from '@tarojs/components'
-import { useQuery } from '@tanstack/react-query'
-import { api } from '../../services'
-import { FLAVOR_CATEGORIES, flavorColor, type FlavorChoice } from '../../domain/flavor'
+import { useFlavorCatalog } from '../../store/useFlavorCatalog'
+import { flavorChoiceLabel, flavorChoiceColor, type FlavorChoice } from '../../domain/flavor'
 import FlavorChip from '../flavor-chip'
 import './index.scss'
 
@@ -11,10 +10,9 @@ export default function FlavorTags({ items, onRemove, disabled, compact }: {
   disabled?: boolean
   compact?: boolean
 }) {
-  const { data } = useQuery({ queryKey: ['flavor-wheel'], queryFn: api.flavorWheel })
-  const categories = data?.categories?.length ? data.categories : FLAVOR_CATEGORIES
+  const { categories } = useFlavorCatalog()
   return <View className={compact ? 'flavor-tags flavor-tags--compact' : 'flavor-tags'}>
-    {items.map(item => <FlavorChip key={item.id} label={item.label} color={flavorColor(categories.find(cat => cat.id === item.category) ?? { id: item.category, color: '#95959b' })}
+    {items.map(item => <FlavorChip key={item.id} label={flavorChoiceLabel(item, categories)} color={flavorChoiceColor(item, categories)}
       disabled={disabled} onRemove={onRemove ? () => onRemove(item) : undefined} />)}
   </View>
 }

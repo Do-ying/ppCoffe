@@ -1043,3 +1043,19 @@ npm run dev:h5           # H5 watch（http://localhost:10086）
 | Mock 数据与行为 | `src/mock/db.ts` |
 | 主题与配色 | `src/styles/themes.scss` + `src/styles/colors.ts` |
 | Canvas 跨端适配 | `src/platform/chartContext.ts` |
+
+
+### 可编辑风味资料库
+
+- 设置页与公共风味轮均可进入 `pages/settings/flavors/index`。编辑大类、子类、具体风味的名称和描述；每层可独立设置颜色，轮盘、卡片与标签共用同一颜色解析。完成编辑后点击底部「保存风味库」。
+- `subcategories: []`、`descriptors: []` 表示该分支已经结束，当前分类可直接作为风味选择；不生成占位外环。至少保留一个大类。
+- `useFlavorCatalog` 共享 `['flavor-wheel']` 查询。保存后轮盘、标签、AI 风味匹配和品鉴候选同步更新。修改保留稳定 ID，删除词库节点不会级联删除历史记录中保存的风味标签。
+- `PATCH /flavor-wheel` 提交 `{ categories }`，与 GET 使用同一结构。原生 SQLite 保存词库快照，网页本地版在 IndexedDB 的独立 `flavorCategories` 对象仓库与快照中原子更新；备份包含自定义词库。Flask 写入 `flavor_categories` 表，并支持 JSON 备份恢复。兼容云服务模式的词库偏好仅保存在当前设备。
+
+
+#### B 配色与豆卡混色
+
+- `flavor-palette.json` 是 B 配色及名称匹配词典；前后端保持相同副本。`flavorColor.ts` 提供颜色推荐、父级继承、文字对比度和 OKLCH 混色，不依赖浏览器的 CSS 混色支持。
+- `colorMode: fixed` 保存已确认的具体颜色，修改名称不重置；`colorMode: inherit` 跟随父级，不保存重复的子级颜色。新词按中英文名称匹配已知色，未匹配时在父级色系内给出稳定建议，用户可手动覆盖。
+- 豆卡对每个已选风味等比例混色，按 ID 去重，选择顺序不影响结果；再按明暗主题生成可读的背景。没有风味的豆子保留原有默认配色。
+- 原生本地库、网页 IndexedDB 和 Flask 词库升级旧默认颜色时保留分类结构及自定义颜色；固定颜色和继承关系随词库备份恢复。已选风味保存颜色快照，词库中存在时优先使用最新配置。

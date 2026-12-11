@@ -1,20 +1,27 @@
 import ActionBar from '../action-bar'
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Button, Input, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { usePeakWindows } from '../../store/usePeakWindows'
+import { api } from '../../services'
+import type { RoastBatch } from '../../domain/types'
 
 import './index.scss'
 
-export default function PeakWindowEditor({ beanId, onSaved }: { beanId?: string; onSaved?: () => void }) {
+export default function PeakWindowEditor({ beanId, roastBatch, onSaved }: { beanId?: string; roastBatch?: RoastBatch; onSaved?: () => void }) {
   const defaultWindow = usePeakWindows(state => state.defaultWindow)
-  const override = usePeakWindows(state => beanId ? state.beanWindows[beanId] : undefined)
+  const beanOverride = usePeakWindows(state => beanId ? state.beanWindows[beanId] : undefined)
+  const override = roastBatch ? roastBatch.peakWindow : beanOverride
   const saveWindow = usePeakWindows(state => state.saveWindow)
-  const [custom, setCustom] = useState(!beanId || !!override)
+  const cache = useQueryClient()
+  const [saving, setSaving] = useState(false)
+  const [custom, setCustom] = useState(!(beanId || roastBatch) || !!override)
   const [start, setStart] = useState(String((override ?? defaultWindow).startDay))
   const [end, setEnd] = useState(String((override ?? defaultWindow).endDay))
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return
     const startDay = Number(start)
     const endDay = Number(end)
     if (custom && (!/^\d+$/.test(start) || !/^\d+$/.test(end) ||
@@ -22,25 +29,35 @@ export default function PeakWindowEditor({ beanId, onSaved }: { beanId?: string;
       void Taro.showToast({ title: '请输入有效天数，结束日不得早于开始日', icon: 'none' })
       return
     }
+    setSaving(true)
     try {
-      saveWindow(custom ? { startDay, endDay } : undefined, beanId)
+      if (roastBatch) {
+        if (!roastBatch.completed) throw new Error('完成烘焙后才能设置赏味期')
+        const saved = await api.updateRoast(roastBatch.id, { peakWindow: custom ? { startDay, endDay } : null })
+        cache.setQueryData(['roast', roastBatch.id], saved)
+        for (const key of [['roasts'], ['beanRoasts', roastBatch.beanId], ['summary']]) {
+          void cache.invalidateQueries({ queryKey: key })
+        }
+      } else saveWindow(custom ? { startDay, endDay } : undefined, beanId)
       void Taro.showToast({ title: '赏味期已保存', icon: 'success' })
       onSaved?.()
     } catch {
       void Taro.showToast({ title: '未能保存赏味期设置', icon: 'none' })
+    } finally {
+      setSaving(false)
     }
   }
 
   return (
     <View className="peak-editor">
-      {beanId && (
+      {(beanId || roastBatch) && (
         <View className="peak-editor__modes">
           <Button className={custom ? '' : 'peak-editor__active'} aria-pressed={!custom} onClick={() => setCustom(false)}>
             <View><Text>沿用默认</Text><Text className="peak-editor__mode-detail">Use Default · 第 {defaultWindow.startDay}–{defaultWindow.endDay} 天</Text></View>
             <Text className="peak-editor__choice">{custom ? '○' : '✓'}</Text>
           </Button>
           <Button className={custom ? 'peak-editor__active' : ''} aria-pressed={custom} onClick={() => setCustom(true)}>
-            <View><Text>此豆单独设置</Text><Text className="peak-editor__mode-detail">Custom for This Lot</Text></View>
+            <View><Text>{roastBatch ? '此炉单独设置' : '此豆单独设置'}</Text><Text className="peak-editor__mode-detail">{roastBatch ? 'Custom for This Roast' : 'Custom for This Lot'}</Text></View>
             <Text className="peak-editor__choice">{custom ? '✓' : '○'}</Text>
           </Button>
         </View>
@@ -62,7 +79,7 @@ export default function PeakWindowEditor({ beanId, onSaved }: { beanId?: string;
         </View>
       )}
       <Text className="peak-editor__hint dim">烘焙当天为第 0 天。</Text>
-      <ActionBar><Button className="btn btn--primary peak-editor__save" onClick={save}>{beanId ? '保存豆子设置' : '保存默认设置'}</Button></ActionBar>
+      <ActionBar><Button className="btn btn--primary peak-editor__save" disabled={saving} onClick={() => void save()}>{saving ? '保存中…' : roastBatch ? '保存本炉赏味期' : beanId ? '保存豆子设置' : '保存默认设置'}</Button></ActionBar>
     </View>
   )
 }

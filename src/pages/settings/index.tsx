@@ -109,6 +109,9 @@ export default function SettingsPage() {
                   checked={roastingEnabled} color={switchColor} onChange={e => setRoastingEnabled(e.detail.value)} />
               </View>
             </Label>
+            <Button className="settings-row" onClick={() => Taro.navigateTo({ url: '/pages/settings/flavors/index' })}>
+              <Text>风味资料库</Text><Text className="settings-row__action">管理分类与风味 ›</Text>
+            </Button>
             <Button className="settings-row" onClick={() => Taro.navigateTo({ url: '/pages/settings/bean-vision/index' })}>
               <Text>豆卡识别</Text>
               <Text className="settings-row__action">配置接口 ›</Text>

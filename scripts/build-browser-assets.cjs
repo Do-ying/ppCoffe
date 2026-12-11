@@ -17,6 +17,10 @@ for (const file of readdirSync(join(dist, 'js')).filter(name => /^app\..+\.js$/.
 }
 
 copyFileSync('ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png', join(dist, icon))
+writeFileSync(join(dist, 'version.json'), JSON.stringify({
+  version: require('../package.json').version,
+  mode: 'browser', storage: 'IndexedDB'
+}, null, 2) + '\n')
 writeFileSync(join(dist, manifest), JSON.stringify({
   id: base, start_url: base, scope: base, name: 'ppCoffe', short_name: 'ppCoffe',
   lang: 'zh-CN', display: 'standalone', background_color: '#f3f4f5', theme_color: '#f3f4f5',

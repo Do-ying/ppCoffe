@@ -7,7 +7,7 @@ import { clockText } from '../../../domain/brewGuide'
 import { METHOD_MAP, calcRatio, validateParams } from '../../../domain/methods'
 import { useBrewDraft } from '../../../store/useBrewDraft'
 import { api } from '../../../services'
-import RangeSlider from '../../../components/range-slider'
+import { NumberControl, DurationControl } from '../../../components/parameter-control'
 
 import './index.scss'
 import { useResolvedTheme } from '../../../store/useTheme'
@@ -47,7 +47,6 @@ export default function ParamsPage() {
   }
 
   const ratioSpec = method.params.ratio
-  const doseRange = method.params.doseGrams?.range
   const ratioIssue = issues.find(i => i.field === 'ratio')
 
   return (
@@ -96,14 +95,10 @@ export default function ParamsPage() {
                 <View className="brew-plan-entry" key={key}>
                   <View className="list-row">
                     <Text>{label}</Text>
-                    <Input className="brew-plan-field" aria-label={label} type="digit" value={String(draft.params[key] || '')}
-                      onInput={event => setParam(key, Number(event.detail.value))} />
-                    <Text className="dim">{unit}</Text>
+                    <NumberControl label={label} value={draft.params[key]} onChange={value => setParam(key, value)} unit={unit}
+                      min={key === 'doseGrams' ? 0.1 : 1} max={key === 'temperature' ? 100 : key === 'doseGrams' ? 2000 : 10000}
+                      step={key === 'temperature' ? 1 : 0.1} presets={key === 'doseGrams' ? [12, 15, 18, 20] : []} />
                   </View>
-                  {key === 'doseGrams' && doseRange && <View className="brew-plan-entry__range">
-                    <RangeSlider className="brew-plan-dose" label="粉量（克）" min={doseRange[0]} max={doseRange[1]}
-                      value={draft.params.doseGrams} onChange={grams => setParam('doseGrams', grams)} />
-                  </View>}
                 </View>
               ))}
             </View>
@@ -128,21 +123,14 @@ export default function ParamsPage() {
                         : `${num}${spec.unit ?? ''}`}
                     </Text>
                   </View>
-                  {spec.range && (
-                    <>
-                      <RangeSlider
-                        className="param__slider"
-                        label={spec.label}
-                        min={spec.range[0]}
-                        max={spec.range[1]}
-                        value={num}
-                        onChange={value => setParam(spec.key as never, value)}
-                      />
-                      <Text className="param__range mono">
-                        {spec.range[0]} – {spec.range[1]} {spec.unit ?? ''}
-                      </Text>
-                    </>
-                  )}
+                  {spec.key === 'brewSeconds' ? <DurationControl label={spec.label} value={num}
+                    min={1} max={draft.methodId === 'cold_brew' ? 86400 : 3600} onChange={value => setParam('brewSeconds', value)} />
+                    : spec.key !== 'grindSetting' && <NumberControl label={spec.label} value={num}
+                      min={spec.key === 'doseGrams' ? 0.1 : spec.required ? 1 : 0}
+                      max={spec.key === 'temperature' ? 100 : spec.key === 'pressureBar' ? 20 : spec.key === 'doseGrams' ? 2000 : 10000}
+                      step={spec.unit === 'g' || spec.key === 'pressureBar' ? 0.1 : 1} unit={spec.unit}
+                      onChange={value => setParam(spec.key as never, value)} />}
+                  {spec.range && <Text className="param__range">建议 {spec.range[0]} – {spec.range[1]} {spec.unit ?? ''}</Text>}
                   {spec.hint && <Text className="param__hint mute">{spec.hint}</Text>}
                   {issue && (
                     <Text className={issue.severity === 'error' ? 'danger param__issue' : 'warn param__issue'}>

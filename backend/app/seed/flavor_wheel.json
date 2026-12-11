@@ -4,7 +4,7 @@
     {
       "id": "floral",
       "label": "花香",
-      "color": "#E8A0BF",
+      "color": "#A34285",
       "subcategories": [
         {
           "id": "floral_light",
@@ -14,21 +14,29 @@
               "id": "jasmine",
               "label": "茉莉",
               "labelEn": "Jasmine",
-              "description": "轻柔的白花香，清新细腻，带淡淡花蜜感。"
+              "description": "轻柔的白花香，清新细腻，带淡淡花蜜感。",
+              "color": "#CFA4BD",
+              "colorMode": "fixed"
             },
             {
               "id": "rose",
               "label": "玫瑰",
               "labelEn": "Rose",
-              "description": "柔和的玫瑰花瓣香，带一点甜润的花香。"
+              "description": "柔和的玫瑰花瓣香，带一点甜润的花香。",
+              "color": "#B44D82",
+              "colorMode": "fixed"
             },
             {
               "id": "chamomile",
               "label": "洋甘菊",
               "labelEn": "Chamomile",
-              "description": "淡雅的干花香，带类似洋甘菊茶的柔和气息。"
+              "description": "淡雅的干花香，带类似洋甘菊茶的柔和气息。",
+              "color": "#CEB45C",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#C266A2",
+          "colorMode": "fixed"
         },
         {
           "id": "floral_intense",
@@ -38,28 +46,37 @@
               "id": "lavender",
               "label": "薰衣草",
               "labelEn": "Lavender",
-              "description": "带草本气息的花香，芳香鲜明，尾韵悠长。"
+              "description": "带草本气息的花香，芳香鲜明，尾韵悠长。",
+              "color": "#9774B5",
+              "colorMode": "fixed"
             },
             {
               "id": "honeysuckle",
               "label": "忍冬",
               "labelEn": "Honeysuckle",
-              "description": "清甜的白花香，带轻柔花蜜般的气息。"
+              "description": "清甜的白花香，带轻柔花蜜般的气息。",
+              "color": "#D290B4",
+              "colorMode": "fixed"
             },
             {
               "id": "jasmine_heavy",
               "label": "栀子花",
               "labelEn": "Gardenia",
-              "description": "饱满的栀子花香，浓郁柔润，带奶甜感。"
+              "description": "饱满的栀子花香，浓郁柔润，带奶甜感。",
+              "color": "#AD6A96",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#81529E",
+          "colorMode": "fixed"
         }
-      ]
+      ],
+      "colorMode": "fixed"
     },
     {
       "id": "fruity",
       "label": "果香",
-      "color": "#D9573B",
+      "color": "#C14A5A",
       "subcategories": [
         {
           "id": "berry",
@@ -69,27 +86,37 @@
               "id": "blueberry",
               "label": "蓝莓",
               "labelEn": "Blueberry",
-              "description": "柔和的蓝莓果香，带成熟浆果的甜感与细致果酸。"
+              "description": "柔和的蓝莓果香，带成熟浆果的甜感与细致果酸。",
+              "color": "#5968AD",
+              "colorMode": "fixed"
             },
             {
               "id": "raspberry",
               "label": "树莓",
               "labelEn": "Raspberry",
-              "description": "鲜活的红色浆果香，酸甜明亮，带轻微果籽感。"
+              "description": "鲜活的红色浆果香，酸甜明亮，带轻微果籽感。",
+              "color": "#BA4B78",
+              "colorMode": "fixed"
             },
             {
               "id": "strawberry",
               "label": "草莓",
               "labelEn": "Strawberry",
-              "description": "甜润的草莓香，带鲜果或果酱般的甜感。"
+              "description": "甜润的草莓香，带鲜果或果酱般的甜感。",
+              "color": "#D56772",
+              "colorMode": "fixed"
             },
             {
               "id": "blackberry",
               "label": "黑莓",
               "labelEn": "Blackberry",
-              "description": "浓郁的深色浆果香，酸甜饱满，尾段略带果皮气息。"
+              "description": "浓郁的深色浆果香，酸甜饱满，尾段略带果皮气息。",
+              "color": "#785C97",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#A14477",
+          "colorMode": "fixed"
         },
         {
           "id": "citrus",
@@ -99,39 +126,53 @@
               "id": "lemon",
               "label": "柠檬",
               "labelEn": "Lemon",
-              "description": "清新明亮，带细致的柠檬皮香，酸感清晰。"
+              "description": "清新明亮，带细致的柠檬皮香，酸感清晰。",
+              "color": "#D3BA39",
+              "colorMode": "fixed"
             },
             {
               "id": "orange",
               "label": "甜橙",
               "labelEn": "Sweet orange",
-              "description": "明显的甜橙香，甜而不腻，闻起来很舒服。"
+              "description": "明显的甜橙香，甜而不腻，闻起来很舒服。",
+              "color": "#DE822D",
+              "colorMode": "fixed"
             },
             {
               "id": "bergamot",
               "label": "佛手柑",
               "labelEn": "Bergamot",
-              "description": "柑橘皮的清香中带一点花香，尾段微苦。"
+              "description": "柑橘皮的清香中带一点花香，尾段微苦。",
+              "color": "#A3B84E",
+              "colorMode": "fixed"
             },
             {
               "id": "lime",
               "label": "青柠",
               "labelEn": "Lime",
-              "description": "像刚切开的青柠，果皮清香，酸感鲜明。"
+              "description": "像刚切开的青柠，果皮清香，酸感鲜明。",
+              "color": "#80A75C",
+              "colorMode": "fixed"
             },
             {
               "id": "mandarin",
               "label": "砂糖橘",
               "labelEn": "Mandarin",
-              "description": "清甜多汁，带有柔和的柑橘香，果皮气息轻盈。"
+              "description": "清甜多汁，带有柔和的柑橘香，果皮气息轻盈。",
+              "color": "#E5A140",
+              "colorMode": "fixed"
             },
             {
               "id": "wogan",
               "label": "沃柑",
               "labelEn": "Wogan citrus",
-              "description": "果香饱满，甜感明亮，带轻柔果酸。"
+              "description": "果香饱满，甜感明亮，带轻柔果酸。",
+              "color": "#DCB350",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#D79A2F",
+          "colorMode": "fixed"
         },
         {
           "id": "stone_fruit",
@@ -141,21 +182,29 @@
               "id": "peach",
               "label": "桃子",
               "labelEn": "Peach",
-              "description": "柔和的桃子香，像成熟桃肉，甜润多汁。"
+              "description": "柔和的桃子香，像成熟桃肉，甜润多汁。",
+              "color": "#D59A87",
+              "colorMode": "fixed"
             },
             {
               "id": "apricot",
               "label": "杏",
               "labelEn": "Apricot",
-              "description": "成熟杏子的酸甜香气，带一点果干感。"
+              "description": "成熟杏子的酸甜香气，带一点果干感。",
+              "color": "#DAAA67",
+              "colorMode": "fixed"
             },
             {
               "id": "plum",
               "label": "李子",
               "labelEn": "Plum",
-              "description": "李子的酸甜气息，果肉香清晰，带轻微果皮感。"
+              "description": "李子的酸甜气息，果肉香清晰，带轻微果皮感。",
+              "color": "#996586",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#D57769",
+          "colorMode": "fixed"
         },
         {
           "id": "tropical",
@@ -165,28 +214,37 @@
               "id": "mango",
               "label": "芒果",
               "labelEn": "Mango",
-              "description": "成熟芒果般浓郁的热带果香，甜感饱满。"
+              "description": "成熟芒果般浓郁的热带果香，甜感饱满。",
+              "color": "#D1A32D",
+              "colorMode": "fixed"
             },
             {
               "id": "passionfruit",
               "label": "百香果",
               "labelEn": "Passion fruit",
-              "description": "鲜明的百香果香，酸香活泼，带热带水果气息。"
+              "description": "鲜明的百香果香，酸香活泼，带热带水果气息。",
+              "color": "#A06894",
+              "colorMode": "fixed"
             },
             {
               "id": "pineapple",
               "label": "菠萝",
               "labelEn": "Pineapple",
-              "description": "菠萝般清亮的酸甜香，带成熟果汁的气息。"
+              "description": "菠萝般清亮的酸甜香，带成熟果汁的气息。",
+              "color": "#BEAE4B",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#A7AC3E",
+          "colorMode": "fixed"
         }
-      ]
+      ],
+      "colorMode": "fixed"
     },
     {
       "id": "sour_fermented",
       "label": "酸 · 发酵",
-      "color": "#C0392B",
+      "color": "#A79B27",
       "subcategories": [
         {
           "id": "fermented",
@@ -196,21 +254,29 @@
               "id": "wine",
               "label": "酒感",
               "labelEn": "Wine",
-              "description": "类似红酒的果香与发酵香，带成熟葡萄气息。"
+              "description": "类似红酒的果香与发酵香，带成熟葡萄气息。",
+              "color": "#874A72",
+              "colorMode": "fixed"
             },
             {
               "id": "vinegar",
               "label": "醋感",
               "labelEn": "Vinegar",
-              "description": "挥发性的醋酸气息，酸感尖锐，留意与清新果酸的区别。"
+              "description": "挥发性的醋酸气息，酸感尖锐，留意与清新果酸的区别。",
+              "color": "#BDA04F",
+              "colorMode": "fixed"
             },
             {
               "id": "kombucha",
               "label": "康普茶",
               "labelEn": "Kombucha",
-              "description": "茶香与发酵果酸交织，带轻微酵香。"
+              "description": "茶香与发酵果酸交织，带轻微酵香。",
+              "color": "#B58E5D",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#85546C",
+          "colorMode": "fixed"
         },
         {
           "id": "sour",
@@ -220,22 +286,29 @@
               "id": "sour_sharp",
               "label": "尖酸",
               "labelEn": "Sharp sour",
-              "description": "酸感集中而尖锐，甜感衬托较少。"
+              "description": "酸感集中而尖锐，甜感衬托较少。",
+              "color": "#C5B847",
+              "colorMode": "fixed"
             },
             {
               "id": "sour_acetous",
               "label": "醋酸感",
               "labelEn": "Acetic",
-              "description": "类似醋的酸香，挥发感鲜明，尾段带刺激感。"
+              "description": "类似醋的酸香，挥发感鲜明，尾段带刺激感。",
+              "color": "#BBA249",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#B4AA41",
+          "colorMode": "fixed"
         }
-      ]
+      ],
+      "colorMode": "fixed"
     },
     {
       "id": "green_vegetal",
       "label": "绿 · 植物",
-      "color": "#5B8C5A",
+      "color": "#347C68",
       "subcategories": [
         {
           "id": "green",
@@ -245,28 +318,37 @@
               "id": "green_tea",
               "label": "绿茶",
               "labelEn": "Green tea",
-              "description": "清新的绿茶香，带嫩叶气息，尾段有轻微茶感。"
+              "description": "清新的绿茶香，带嫩叶气息，尾段有轻微茶感。",
+              "color": "#66966A",
+              "colorMode": "fixed"
             },
             {
               "id": "herbal",
               "label": "草本",
               "labelEn": "Herbal",
-              "description": "类似新鲜草本植物的清香，略带清凉感。"
+              "description": "类似新鲜草本植物的清香，略带清凉感。",
+              "color": "#75A180",
+              "colorMode": "fixed"
             },
             {
               "id": "vegetal",
               "label": "青草",
               "labelEn": "Fresh grass",
-              "description": "像刚剪过的青草，青绿气息直接而鲜明。"
+              "description": "像刚剪过的青草，青绿气息直接而鲜明。",
+              "color": "#8DAC74",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#4B947C",
+          "colorMode": "fixed"
         }
-      ]
+      ],
+      "colorMode": "fixed"
     },
     {
       "id": "other",
       "label": "其他",
-      "color": "#8E8E8E",
+      "color": "#476D97",
       "subcategories": [
         {
           "id": "distinct",
@@ -276,34 +358,45 @@
               "id": "earthy",
               "label": "土壤",
               "labelEn": "Earthy",
-              "description": "类似潮湿土壤的气息，沉稳、厚重。"
+              "description": "类似潮湿土壤的气息，沉稳、厚重。",
+              "color": "#8B8F6B",
+              "colorMode": "fixed"
             },
             {
               "id": "woody",
               "label": "木质",
               "labelEn": "Woody",
-              "description": "类似干燥木材的气息，木质感明显。"
+              "description": "类似干燥木材的气息，木质感明显。",
+              "color": "#A58158",
+              "colorMode": "fixed"
             },
             {
               "id": "papery",
               "label": "纸板味",
               "labelEn": "Papery",
-              "description": "类似干纸板或纸张的气息，香气略显干燥。"
+              "description": "类似干纸板或纸张的气息，香气略显干燥。",
+              "color": "#B3B59A",
+              "colorMode": "fixed"
             },
             {
               "id": "moldy",
               "label": "霉味",
               "labelEn": "Musty",
-              "description": "类似受潮物品的霉陈气息，带闷湿感。"
+              "description": "类似受潮物品的霉陈气息，带闷湿感。",
+              "color": "#8F9F8E",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#587DA0",
+          "colorMode": "fixed"
         }
-      ]
+      ],
+      "colorMode": "fixed"
     },
     {
       "id": "roasted",
       "label": "烘烤",
-      "color": "#7A4A2B",
+      "color": "#855A45",
       "subcategories": [
         {
           "id": "roast_basic",
@@ -313,21 +406,29 @@
               "id": "toast",
               "label": "吐司",
               "labelEn": "Toast",
-              "description": "类似烤面包表皮的香气，温暖，略带焦甜。"
+              "description": "类似烤面包表皮的香气，温暖，略带焦甜。",
+              "color": "#B28454",
+              "colorMode": "fixed"
             },
             {
               "id": "toasted",
               "label": "烘烤坚果",
               "labelEn": "Toasted nuts",
-              "description": "类似烤坚果的香气，带温暖的烘烤甜香。"
+              "description": "类似烤坚果的香气，带温暖的烘烤甜香。",
+              "color": "#9B7852",
+              "colorMode": "fixed"
             },
             {
               "id": "cereal",
               "label": "谷物",
               "labelEn": "Cereal",
-              "description": "类似麦片或谷物的香气，柔和，带粮食甜感。"
+              "description": "类似麦片或谷物的香气，柔和，带粮食甜感。",
+              "color": "#BDA566",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#A26E49",
+          "colorMode": "fixed"
         },
         {
           "id": "roast_deep",
@@ -337,28 +438,37 @@
               "id": "smoky",
               "label": "烟熏",
               "labelEn": "Smoky",
-              "description": "类似烟熏的气息，烘烤感鲜明，余味较长。"
+              "description": "类似烟熏的气息，烘烤感鲜明，余味较长。",
+              "color": "#857B84",
+              "colorMode": "fixed"
             },
             {
               "id": "burnt",
               "label": "焦糊",
               "labelEn": "Burnt",
-              "description": "明显的焦煳气息，带炭化感与焦苦余味。"
+              "description": "明显的焦煳气息，带炭化感与焦苦余味。",
+              "color": "#665B65",
+              "colorMode": "fixed"
             },
             {
               "id": "pipe_tobacco",
               "label": "烟斗烟草",
               "labelEn": "Pipe tobacco",
-              "description": "类似干烟草的香气，带木质与烟熏气息。"
+              "description": "类似干烟草的香气，带木质与烟熏气息。",
+              "color": "#8D6C62",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#76594F",
+          "colorMode": "fixed"
         }
-      ]
+      ],
+      "colorMode": "fixed"
     },
     {
       "id": "spices",
       "label": "香料",
-      "color": "#B4643C",
+      "color": "#AD5937",
       "subcategories": [
         {
           "id": "spice_warm",
@@ -368,27 +478,37 @@
               "id": "cinnamon",
               "label": "肉桂",
               "labelEn": "Cinnamon",
-              "description": "温暖的肉桂香，带木质甜香，略有辛感。"
+              "description": "温暖的肉桂香，带木质甜香，略有辛感。",
+              "color": "#B96D45",
+              "colorMode": "fixed"
             },
             {
               "id": "clove",
               "label": "丁香",
               "labelEn": "Clove",
-              "description": "浓郁的丁香香气，辛香清晰，余味悠长。"
+              "description": "浓郁的丁香香气，辛香清晰，余味悠长。",
+              "color": "#985B59",
+              "colorMode": "fixed"
             },
             {
               "id": "cardamom",
               "label": "豆蔻",
               "labelEn": "Cardamom",
-              "description": "芳香清新的豆蔻气息，带草本与清凉感。"
+              "description": "芳香清新的豆蔻气息，带草本与清凉感。",
+              "color": "#91A26D",
+              "colorMode": "fixed"
             },
             {
               "id": "nutmeg",
               "label": "肉豆蔻",
               "labelEn": "Nutmeg",
-              "description": "温暖的肉豆蔻香，略带木质、甜润的辛香。"
+              "description": "温暖的肉豆蔻香，略带木质、甜润的辛香。",
+              "color": "#AD7F59",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#B56A3E",
+          "colorMode": "fixed"
         },
         {
           "id": "spice_pungent",
@@ -398,22 +518,29 @@
               "id": "pepper",
               "label": "胡椒",
               "labelEn": "Pepper",
-              "description": "类似胡椒的干燥辛香，带轻微刺激感。"
+              "description": "类似胡椒的干燥辛香，带轻微刺激感。",
+              "color": "#8F825C",
+              "colorMode": "fixed"
             },
             {
               "id": "anise",
               "label": "茴香",
               "labelEn": "Anise",
-              "description": "类似茴香的甜辛香，带草本气息。"
+              "description": "类似茴香的甜辛香，带草本气息。",
+              "color": "#B89F56",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#A58C3E",
+          "colorMode": "fixed"
         }
-      ]
+      ],
+      "colorMode": "fixed"
     },
     {
       "id": "nutty_cocoa",
       "label": "坚果 · 可可",
-      "color": "#A1704A",
+      "color": "#9C794C",
       "subcategories": [
         {
           "id": "nutty",
@@ -423,21 +550,29 @@
               "id": "almond",
               "label": "杏仁",
               "labelEn": "Almond",
-              "description": "柔和的杏仁香，带坚果皮的轻微苦甜感。"
+              "description": "柔和的杏仁香，带坚果皮的轻微苦甜感。",
+              "color": "#BD9963",
+              "colorMode": "fixed"
             },
             {
               "id": "hazelnut",
               "label": "榛果",
               "labelEn": "Hazelnut",
-              "description": "温暖的榛果香，带烘烤坚果的甜润感。"
+              "description": "温暖的榛果香，带烘烤坚果的甜润感。",
+              "color": "#A47B55",
+              "colorMode": "fixed"
             },
             {
               "id": "peanut",
               "label": "花生",
               "labelEn": "Peanut",
-              "description": "类似花生的坚果香，柔和、厚实。"
+              "description": "类似花生的坚果香，柔和、厚实。",
+              "color": "#C4AC7B",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#AD8353",
+          "colorMode": "fixed"
         },
         {
           "id": "cocoa",
@@ -447,28 +582,37 @@
               "id": "chocolate",
               "label": "巧克力",
               "labelEn": "Chocolate",
-              "description": "类似巧克力的可可香，苦甜交织，口感圆润。"
+              "description": "类似巧克力的可可香，苦甜交织，口感圆润。",
+              "color": "#785649",
+              "colorMode": "fixed"
             },
             {
               "id": "cocoa_powder",
               "label": "可可粉",
               "labelEn": "Cocoa powder",
-              "description": "干燥的可可粉香，苦香较清晰，甜感较克制。"
+              "description": "干燥的可可粉香，苦香较清晰，甜感较克制。",
+              "color": "#9D7D68",
+              "colorMode": "fixed"
             },
             {
               "id": "caramel",
               "label": "焦糖",
               "labelEn": "Caramel",
-              "description": "像融化的焦糖，温暖甜香中带轻微烘烤感。"
+              "description": "像融化的焦糖，温暖甜香中带轻微烘烤感。",
+              "color": "#BB8B45",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#836255",
+          "colorMode": "fixed"
         }
-      ]
+      ],
+      "colorMode": "fixed"
     },
     {
       "id": "sweet",
       "label": "甜",
-      "color": "#D9A441",
+      "color": "#C89B2F",
       "subcategories": [
         {
           "id": "sweet_basic",
@@ -478,35 +622,48 @@
               "id": "honey",
               "label": "蜂蜜",
               "labelEn": "Honey",
-              "description": "柔和的蜂蜜甜香，带花蜜般的圆润气息。"
+              "description": "柔和的蜂蜜甜香，带花蜜般的圆润气息。",
+              "color": "#C69E37",
+              "colorMode": "fixed"
             },
             {
               "id": "maple",
               "label": "枫糖",
               "labelEn": "Maple syrup",
-              "description": "类似枫糖浆的浓甜香，带温暖木质气息。"
+              "description": "类似枫糖浆的浓甜香，带温暖木质气息。",
+              "color": "#B58049",
+              "colorMode": "fixed"
             },
             {
               "id": "brown_sugar",
               "label": "红糖",
               "labelEn": "Brown sugar",
-              "description": "像红糖的浓甜香，带轻微糖蜜和焦糖气息。"
+              "description": "像红糖的浓甜香，带轻微糖蜜和焦糖气息。",
+              "color": "#9B744E",
+              "colorMode": "fixed"
             },
             {
               "id": "molasses",
               "label": "糖蜜",
               "labelEn": "Molasses",
-              "description": "浓郁深沉的糖蜜香，带轻微焦甜与成熟感。"
+              "description": "浓郁深沉的糖蜜香，带轻微焦甜与成熟感。",
+              "color": "#8C7351",
+              "colorMode": "fixed"
             },
             {
               "id": "vanilla",
               "label": "香草",
               "labelEn": "Vanilla",
-              "description": "柔和的香草香，带奶甜般温润、细腻的气息。"
+              "description": "柔和的香草香，带奶甜般温润、细腻的气息。",
+              "color": "#D5C28A",
+              "colorMode": "fixed"
             }
-          ]
+          ],
+          "color": "#CFA44A",
+          "colorMode": "fixed"
         }
-      ]
+      ],
+      "colorMode": "fixed"
     }
   ],
   "defects": [

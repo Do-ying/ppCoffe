@@ -62,6 +62,6 @@ def register_blueprints(app: Flask) -> None:
                 "storage": current_app.config.get("STORAGE_DRIVER", "local"),
                 "authMode": current_app.config.get("AUTH_MODE", "dev"),
                 "time": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-                "version": "1.0.0",
+                "version": "1.0.1",
             }
         )

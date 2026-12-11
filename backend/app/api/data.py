@@ -19,6 +19,10 @@ from ..ids import new_id
 from ..models.bean import BEAN_KINDS, Bean
 from ..models.brew import BrewCurve, BrewRecord
 from ..models.misc import Equipment, Recipe
+from ..models.flavor import FlavorCategory
+from ..schemas import FlavorCatalogSchema
+from ..domain.flavor import load_flavor_wheel, upgrade_flavor_colors
+from marshmallow import ValidationError
 from ..models.mixins import utcnow
 from ..models.rest import REST_EVENT_TYPES, RestEvent
 from ..models.roast import RoastBatch, RoastCurve
@@ -41,6 +45,7 @@ def _collect() -> Dict[str, List[Dict[str, Any]]]:
         "equipment": [e.to_dict() for e in scope(db.session.query(Equipment), Equipment).all()],
         "recipes": [r.to_dict() for r in scope(db.session.query(Recipe), Recipe).all()],
         "restEvents": [e.to_dict() for e in scope(db.session.query(RestEvent), RestEvent).all()],
+        "flavorCategories": [row.payload for row in db.session.query(FlavorCategory).order_by(FlavorCategory.position).all()] or load_flavor_wheel()["categories"],
     }
 
 
@@ -171,6 +176,15 @@ def import_data():
         if not isinstance(body, dict):
             raise ValidationFailed("备份数据必须是 JSON 对象", field="data")
 
+    if "flavorCategories" in body:
+        try:
+            catalog = FlavorCatalogSchema().load({"categories": body["flavorCategories"]})
+        except ValidationError as error:
+            raise ValidationFailed("风味资料库格式有误", field="flavorCategories", details=error.messages)
+        db.session.query(FlavorCategory).delete(synchronize_session=False)
+        for position, category in enumerate(upgrade_flavor_colors(catalog["categories"])):
+            db.session.add(FlavorCategory(id=category["id"], position=position, payload=category))
+
     user = current_user()
     user_id = user.id if user else None
     counts = dict.fromkeys((*DATASETS, "restEvents"), 0)
@@ -192,8 +206,8 @@ def import_data():
             process=item.get("process"),
             roast_level=None if kind == "green" else item.get("roastLevel"),
             agtron=item.get("agtron"),
-            weight_grams=int(item.get("weightGrams") or 0),
-            remaining_grams=int(item.get("remainingGrams") or 0),
+            weight_grams=float(item.get("weightGrams") or 0),
+            remaining_grams=float(item.get("remainingGrams") or 0),
             stock_base_grams=item.get("stockBaseGrams"),
             flavor_guidance=item.get("flavorGuidance") or [],
             tags=item.get("tags") or [],
@@ -257,16 +271,18 @@ def import_data():
             bean_id=bean_id,
             batch_no=item.get("batchNo") or "imported",
             roaster=item.get("roaster"),
-            green_grams=int(item.get("greenGrams") or 0),
-            out_grams=int(item.get("outGrams") or 0),
+            green_grams=float(item.get("greenGrams") or 0),
+            out_grams=float(item.get("outGrams") or 0),
             weight_loss_percent=float(item.get("weightLossPercent") or 0),
             total_seconds=int(item.get("totalSeconds") or 0),
+            development_seconds=item.get("developmentSeconds"),
             events=item.get("events") or [],
             dtr_percent=float(item.get("dtrPercent") or 0),
             phase_ratio=item.get("phaseRatio"),
             cupping_score=item.get("cuppingScore"),
             notes=item.get("notes"),
             roast_level=item.get("roastLevel"),
+            peak_window=item.get("peakWindow"),
             roast_date=parse_datetime(item.get("roastDate"), name="roastDate") or utcnow(),
         )
         if not restoring_history or (bean.kind == "green" and roast.is_completed()):

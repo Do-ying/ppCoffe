@@ -66,7 +66,7 @@ def bean_cost_per_gram(bean: Bean) -> Optional[float]:
     grams = bean.weight_grams or 0
     if grams <= 0:
         return None
-    cost = Decimal(bean.purchase_cost_cents) / (100 * grams)
+    cost = Decimal(bean.purchase_cost_cents) / (100 * Decimal(str(grams)))
     return float(cost.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
 
 
@@ -77,7 +77,7 @@ def green_stock_summary(
 
     :param bean: 购入批次
     :param roasts: 该批次下的炉次
-    :return: ``{"usedGreenGrams": int|None, "remainingGrams": int|None, "stockPending": bool}``
+    :return: ``{"usedGreenGrams": float|None, "remainingGrams": float|None, "stockPending": bool}``
     """
     relevant = [r for r in roasts if r.bean_id == bean.id]
     if not relevant:
@@ -96,13 +96,13 @@ def green_stock_summary(
             "stockPending": True,
         }
 
-    used = sum((r.green_grams or 0) for r in relevant if r.is_completed())
+    used = round(sum((r.green_grams or 0) for r in relevant if r.is_completed()), 2)
     grams = bean.weight_grams or 0
     if used > grams:
         return {"usedGreenGrams": None, "remainingGrams": None, "stockPending": True}
     return {
         "usedGreenGrams": used,
-        "remainingGrams": max(grams - used, 0),
+        "remainingGrams": max(round(grams - used, 2), 0),
         "stockPending": False,
     }
 

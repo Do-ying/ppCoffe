@@ -9,6 +9,7 @@ import type { Bean, BeanKind } from '../../../domain/types'
 import { BEAN_PRESETS, catalogNames, sameCatalogName, type BeanPreset } from '../../../domain/beanPresets'
 import { calendarDate } from '../../../domain/rest'
 import type { BeanCardReading } from '../../../domain/beanCard'
+import { useFlavorCatalog } from '../../../store/useFlavorCatalog'
 import { matchFlavorText, conflictingFlavor } from '../../../domain/flavor'
 import { useResolvedTheme } from '../../../store/useTheme'
 import { useRoasting } from '../../../store/useRoasting'
@@ -65,6 +66,7 @@ export default function BeanEditPage() {
   const id = router.params.id
 
   const queryClient = useQueryClient()
+  const { categories } = useFlavorCatalog()
   const { data: existing, isError } = useQuery({
     queryKey: ['bean', id],
     queryFn: () => api.getBean(id as string),
@@ -245,12 +247,12 @@ export default function BeanEditPage() {
     }
     if (reading.weightGrams != null) setWeight(String(reading.weightGrams))
     if (reading.flavors) {
-      const matched = matchFlavorText(reading.flavors)
+      const matched = matchFlavorText(reading.flavors, categories)
       const next = [...flavorGuidance]
       let blocked = false
       for (const item of matched) {
         if (next.some(existing => existing.id === item.id)) continue
-        if (conflictingFlavor(item, next)) { blocked = true; continue }
+        if (conflictingFlavor(item, next, categories)) { blocked = true; continue }
         next.push(item)
       }
       setFlavorGuidance(next)
@@ -299,12 +301,12 @@ export default function BeanEditPage() {
     const grams = Number(weight)
     const remainingGrams = Number(remaining ?? weight)
     const countingStock = kind === 'purchased_roasted' && (!id || remainingEdited)
-    if (!Number.isInteger(grams) || grams <= 0) {
-      Taro.showToast({ title: '购入克数须为正整数', icon: 'none' })
+    if (!Number.isFinite(grams) || grams <= 0) {
+      Taro.showToast({ title: '购入克数须为正数', icon: 'none' })
       return
     }
     if (countingStock &&
-      (!Number.isInteger(remainingGrams) || remainingGrams < 0 || remainingGrams > grams)) {
+      (!Number.isFinite(remainingGrams) || remainingGrams < 0 || remainingGrams > grams)) {
       Taro.showToast({ title: '剩余克数须在 0 和购入克数之间', icon: 'none' })
       return
     }

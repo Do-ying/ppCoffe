@@ -147,7 +147,7 @@ export const useBrewDraft = create<BrewDraftState>((set, get) => ({
     const draft = get().draft
     const params = { ...draft.params, [key]: value } as BrewParams
     if (draft.recipe && key === 'doseGrams' && draft.guideRatio) {
-      params.waterGrams = Math.round(params.doseGrams * draft.guideRatio)
+      params.waterGrams = Math.round(params.doseGrams * draft.guideRatio * 10) / 10
     }
     params.ratio = calcRatio(params)
     const steps = draft.recipe ? scaleBrewSteps(draft.recipe, params.waterGrams, params.brewSeconds) : draft.steps

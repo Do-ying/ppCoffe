@@ -16,7 +16,7 @@ from .mixins import TimestampMixin, to_iso
 
 __all__ = ["RoastBatch", "RoastCurve"]
 
-ROAST_EVENT_TYPES = ("charge", "turningPoint", "dryEnd", "firstCrack", "drop")
+ROAST_EVENT_TYPES = ("charge", "turningPoint", "dryEnd", "firstCrack", "firstCrackDense", "secondCrack", "drop")
 
 
 class RoastBatch(Base, TimestampMixin):
@@ -33,12 +33,13 @@ class RoastBatch(Base, TimestampMixin):
     )
     batch_no: Mapped[str] = mapped_column(String(64), index=True, nullable=False, comment="批次号")
     roaster: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, comment="烘焙设备")
-    green_grams: Mapped[int] = mapped_column(Integer, default=0, nullable=False, comment="投豆量(g)")
-    out_grams: Mapped[int] = mapped_column(Integer, default=0, nullable=False, comment="出豆量(g)")
+    green_grams: Mapped[float] = mapped_column(Float(53), default=0, nullable=False, comment="投豆量(g)")
+    out_grams: Mapped[float] = mapped_column(Float(53), default=0, nullable=False, comment="出豆量(g)")
     weight_loss_percent: Mapped[float] = mapped_column(
         Float, default=0.0, nullable=False, comment="失重率(%)"
     )
     total_seconds: Mapped[int] = mapped_column(Integer, default=0, nullable=False, comment="总时长(s)")
+    development_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, comment="发展时长(秒)")
     events: Mapped[Optional[List[Dict[str, Any]]]] = mapped_column(
         JSON, nullable=True, comment="事件序列 charge/turningPoint/dryEnd/firstCrack/drop"
     )
@@ -60,6 +61,9 @@ class RoastBatch(Base, TimestampMixin):
     #: 每炉的烘焙度（生豆分多炉时，各炉独立）
     roast_level: Mapped[Optional[str]] = mapped_column(
         String(32), nullable=True, comment="每炉烘焙度"
+    )
+    peak_window: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSON, nullable=True, comment="本炉赏味期 startDay/endDay，NULL 沿用默认"
     )
 
     curve: Mapped[Optional["RoastCurve"]] = relationship(
@@ -83,12 +87,15 @@ class RoastBatch(Base, TimestampMixin):
             "createdAt": to_iso(self.created_at),
             "updatedAt": to_iso(self.updated_at),
         }
+        from ..domain.roast import development_seconds
+        data["developmentSeconds"] = development_seconds(self.events or [], self.development_seconds)
         if self.cupping_score is not None:
             data["cuppingScore"] = self.cupping_score
         if self.notes:
             data["notes"] = self.notes
         # 每炉烘焙度（生豆分多炉时各炉独立）
         data["roastLevel"] = self.roast_level
+        data["peakWindow"] = self.peak_window
         # 炉次是否完成：以有效的下豆时间与投豆/出豆量为准
         data["completed"] = self.is_completed()
         if with_curve and self.curve is not None:

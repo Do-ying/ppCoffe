@@ -161,3 +161,12 @@
   white-space: nowrap;
   color: var(--signal);
 }
+.record-drunk { margin-top: var(--sp-4); }
+.record-drunk__toggle, .record-drunk__bean, .record-drunk__batch { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); width: 100%; min-height: 44PX; margin: 0; background: transparent; color: var(--text); font-family: var(--font-sans); text-align: left; line-height: 1.5; }
+.record-drunk__toggle { padding: var(--sp-2) 0; font-size: var(--fs-xs); }
+.record-drunk__toggle::after, .record-drunk__bean::after, .record-drunk__batch::after { border: 0; }
+.record-drunk__item { padding: var(--sp-2) var(--sp-3); }
+.record-drunk__item--bordered { border-top: 1px solid var(--line); }
+.record-drunk__bean { padding: var(--sp-1) 0; }
+.record-drunk__batch { padding: var(--sp-2) 0; border-top: 1px solid var(--line); border-radius: 0; font-size: var(--fs-xs); flex-wrap: wrap; }
+.record-drunk__batch > :first-child { font-weight: 550; }

@@ -113,6 +113,7 @@ export interface BrewMethod {
 
 /** 风味轮描述词 */
 export interface FlavorDescriptor {
+  color?: string
   level?: 'category' | 'subcategory' | 'descriptor'
   subcategory?: string
   id: string
@@ -326,6 +327,8 @@ export type RoastEventType =
   | 'turningPoint'
   | 'dryEnd'
   | 'firstCrack'
+  | 'firstCrackDense'
+  | 'secondCrack'
   | 'drop'
 
 export interface RoastEvent {
@@ -387,6 +390,7 @@ export interface RoastBatchPayload {
   greenGrams?: number
   outGrams?: number
   totalSeconds?: number
+  developmentSeconds?: number | null
   events?: RoastEvent[]
   curve?: RoastCurvePayload
   dtrPercent?: number
@@ -396,6 +400,8 @@ export interface RoastBatchPayload {
   roastDate?: string
   /** 每炉的烘焙度（生豆分多炉时各炉独立） */
   roastLevel?: 'light' | 'medium' | 'medium_dark' | 'dark'
+  /** 本炉独立赏味期；为空时沿用全局默认，烘焙日为第 0 天。 */
+  peakWindow?: { startDay: number; endDay: number } | null
 }
 
 export const ROAST_EVENT_LABELS: Record<RoastEventType, string> = {
@@ -403,6 +409,8 @@ export const ROAST_EVENT_LABELS: Record<RoastEventType, string> = {
   turningPoint: '回温点',
   dryEnd: '脱水结束',
   firstCrack: '一爆',
+  firstCrackDense: '一爆密集',
+  secondCrack: '二爆',
   drop: '下豆'
 }
 
@@ -416,6 +424,7 @@ export interface RoastBatch {
   outGrams: number
   weightLossPercent: number
   totalSeconds: number
+  developmentSeconds?: number | null
   events: RoastEvent[]
   /** 发展比 % */
   dtrPercent: number
@@ -429,6 +438,7 @@ export interface RoastBatch {
   roastLevel?: 'light' | 'medium' | 'medium_dark' | 'dark'
   /** 炉次是否完成（有有效下豆时间与投豆量）—— 决定能否用于冲煮与养豆事件 */
   completed?: boolean
+  peakWindow?: { startDay: number; endDay: number } | null
 }
 
 /** 器具 */

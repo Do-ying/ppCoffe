@@ -15,10 +15,11 @@ import type {
 } from '../../domain/types'
 import type { FlavorCategory } from '../../domain/flavor'
 import { BREW_METHODS, METHOD_MAP } from '../../domain/methods'
-import { FLAVOR_CATEGORIES, FLAVOR_DEFECTS } from '../../domain/flavor'
+import { FLAVOR_CATEGORIES, FLAVOR_DEFECTS, validateFlavorCategories, upgradeFlavorColors } from '../../domain/flavor'
 import { generatePlanCurve } from '../../domain/curve/generate'
+import { computeRoastMetrics, developmentSeconds } from '../../domain/curve/roast'
 import { paginateBrews } from '../../domain/brewPagination'
-import { restStageInfo } from '../../domain/rest'
+import { restStageInfo, validPeakWindow } from '../../domain/rest'
 import { purchasedGramsUsed, purchasedStock } from '../../domain/stock'
 import { diagnose } from '../../domain/diagnosis'
 import { ApiRequestError, type RequestOptions, type Transport } from '../http'
@@ -192,9 +193,9 @@ function sanitizeBean(input: Partial<Bean>): Partial<Bean> {
 /** 与 mock / 后端 `_bean_payload` 同口径：库存汇总 + 每克成本 + 养豆阶段 */
 function enrichBean(bean: Bean, roasts: RoastBatch[], coverUrls: Map<string, string>): Bean {
   const beanRoasts = roasts.filter(r => r.beanId === bean.id)
-  const used = beanRoasts
+  const used = Number(beanRoasts
     .filter(r => r.completed !== false && (r.greenGrams || 0) > 0)
-    .reduce((sum, r) => sum + (r.greenGrams || 0), 0)
+    .reduce((sum, r) => sum + (r.greenGrams || 0), 0).toFixed(2))
   const purchased = bean.weightGrams || 0
   const isGreen = bean.kind === 'green'
   const pending =
@@ -221,7 +222,7 @@ function enrichBean(bean: Bean, roasts: RoastBatch[], coverUrls: Map<string, str
     remainingGrams: isGreen
       ? pending
         ? undefined
-        : Math.max(purchased - used, 0)
+        : Math.max(Number((purchased - used).toFixed(2)), 0)
       : bean.remainingGrams,
     stockPending: isGreen ? pending : false,
     costPerGram,
@@ -374,9 +375,18 @@ export const cloudTransport: Transport = {
       return { items: BREW_METHODS } as T
     }
     if (url === '/flavor-wheel') {
+      // 云服务模式的词库偏好保存在本机，与本机其余风味入口共用。
+      const key = 'ppcoffe.cloud.flavorCategories'
+      if (method === 'PATCH') {
+        validateFlavorCategories(body.categories)
+        Taro.setStorageSync(key, upgradeFlavorColors(body.categories))
+      }
+      const stored = Taro.getStorageSync(key)
+      const categories = upgradeFlavorColors(stored || FLAVOR_CATEGORIES)
+      if (JSON.stringify(stored) !== JSON.stringify(categories)) Taro.setStorageSync(key, categories)
       return {
         version: 'SCA-2016-WCR',
-        categories: FLAVOR_CATEGORIES as FlavorCategory[],
+        categories: categories as FlavorCategory[],
         defects: FLAVOR_DEFECTS as FlavorDefect[]
       } as T
     }
@@ -716,6 +726,7 @@ export const cloudTransport: Transport = {
             ? Math.round(((body.greenGrams - (body.outGrams ?? 0)) / body.greenGrams) * 1000) / 10
             : 0,
           totalSeconds: body.totalSeconds ?? 0,
+          developmentSeconds: body.developmentSeconds,
           events,
           dtrPercent: body.dtrPercent ?? 0,
           phaseRatio: body.phaseRatio ?? { drying: 0, maillard: 0, development: 0 },
@@ -723,6 +734,7 @@ export const cloudTransport: Transport = {
           notes: body.notes,
           roastDate: body.roastDate ?? iso(),
           roastLevel: body.roastLevel,
+          peakWindow: body.peakWindow,
           completed,
           curve: points
             ? {
@@ -737,6 +749,11 @@ export const cloudTransport: Transport = {
               }
             : undefined
         }
+        if (roast.peakWindow != null && (!roast.completed || !validPeakWindow(roast.peakWindow))) {
+          throw new Error('赏味期须绑定已完成炉次，结束日不得早于开始日')
+        }
+        Object.assign(roast, computeRoastMetrics(roast), { developmentSeconds: developmentSeconds(roast.events ?? [], roast.developmentSeconds) })
+        if (roast.developmentSeconds != null && (!Number.isInteger(roast.developmentSeconds) || roast.developmentSeconds < 0 || roast.developmentSeconds > roast.totalSeconds)) throw new Error('发展时长不能超过总时长')
         const row = await insertRow(TABLE.roasts, { ...roastRow(roast), created_at: iso() })
         return rowToRoast(row) as T
       }
@@ -758,21 +775,36 @@ export const cloudTransport: Transport = {
         }
         const current = rowToRoast(rows[0])
         const merged: RoastBatch = { ...current, ...(body as Partial<RoastBatch>) }
+        if (Array.isArray(body.curve)) merged.curve = { ...current.curve, source: 'keypoint', points: body.curve, events: merged.events }
+        else if (merged.curve) merged.curve = { ...merged.curve, events: merged.events }
+        merged.completed = !!merged.events?.some(event => event.type === 'drop' && event.atSecond > 0) && 0 < merged.outGrams && merged.outGrams <= merged.greenGrams
+        if (merged.peakWindow != null && (!merged.completed || !validPeakWindow(merged.peakWindow))) {
+          throw new Error('赏味期须绑定已完成炉次，结束日不得早于开始日')
+        }
         merged.weightLossPercent = merged.greenGrams
           ? Math.round(((merged.greenGrams - merged.outGrams) / merged.greenGrams) * 1000) / 10
           : 0
+        Object.assign(merged, computeRoastMetrics(merged), { developmentSeconds: developmentSeconds(merged.events ?? [], merged.developmentSeconds) })
+        if (merged.developmentSeconds != null && (!Number.isInteger(merged.developmentSeconds) || merged.developmentSeconds < 0 || merged.developmentSeconds > merged.totalSeconds)) throw new Error('发展时长不能超过总时长')
         const row = await updateRow(TABLE.roasts, seg[1], roastRow(merged))
         return rowToRoast(row) as T
       }
 
       if (seg[1] && method === 'DELETE') {
         const id = seg[1]
-        const [brews, events] = await Promise.all([
+        const [roastRows, brews, events] = await Promise.all([
+          run<Row[]>(db.from(TABLE.roasts).select('id').eq('id', id)),
           run<Row[]>(db.from(TABLE.brews).select('id').eq('roast_batch_id', id)),
           run<Row[]>(db.from(TABLE.restEvents).select('id').eq('roast_batch_id', id))
         ])
-        if ((brews ?? []).length || (events ?? []).length) {
+        if (!roastRows?.length) throw new ApiRequestError({ code: 'NOT_FOUND', message: '烘焙批次不存在' })
+        const cascade = options.params?.cascade === true || options.params?.cascade === 'true'
+        if (!cascade && ((brews ?? []).length || (events ?? []).length)) {
           throw new Error('请先处理关联的冲煮和养豆记录')
+        }
+        if (cascade) {
+          await deleteRows(TABLE.brews, { roast_batch_id: id })
+          await deleteRows(TABLE.restEvents, { roast_batch_id: id })
         }
         const removed = await deleteRows(TABLE.roasts, { id })
         if (!removed) {

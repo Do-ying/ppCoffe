@@ -1,3 +1,4 @@
+import { recommendFlavorColor, resolveFlavorColor, mixFlavorColors, flavorContrast, flavorTextColor, tintFlavorColor } from '../src/domain/flavorColor.ts'
 /**
  * domain 层自检脚本
  *
@@ -8,13 +9,16 @@
 import assert from 'node:assert'
 import { BREW_METHODS, METHOD_MAP, calcRatio, validateParams } from '../src/domain/methods.ts'
 import { generatePlanCurve, generateKeypointCurve, computeFlow, curveStats } from '../src/domain/curve/generate.ts'
-import { computeRoR, computeDTR, computePhaseRatio, computeWeightLoss, parseArtisanAlog } from '../src/domain/curve/roast.ts'
+import { computeRoR, developmentSeconds, computeDTR, computePhaseRatio, computeWeightLoss, parseArtisanAlog } from '../src/domain/curve/roast.ts'
 import { diagnose } from '../src/domain/diagnosis/index.ts'
-import { matchScore, axesDelta, matchFlavorText, conflictingFlavor, dominantFlavorColor, flavorEnglish, type FlavorChoice } from '../src/domain/flavor.ts'
-import { BUILTIN_RECIPES, builtInRecipesFor, guideCurve, scaleBrewSteps } from '../src/domain/brewGuide.ts'
+import { matchScore, axesDelta, matchFlavorText, conflictingFlavor, mixedFlavorColor, flavorChoiceColor, upgradeFlavorColors, FLAVOR_CATEGORIES, flavorEnglish, validateFlavorCategories, flavorChoiceLabel, type FlavorCategory, type FlavorChoice } from '../src/domain/flavor.ts'
+import { BUILTIN_RECIPES, builtInRecipesFor, guideCurve, scaleBrewSteps, toBrewSteps, fromBrewSteps } from '../src/domain/brewGuide.ts'
 import { BEAN_REFERENCES } from '../src/domain/beanReference.ts'
 import { catalogNames, sameCatalogName } from '../src/domain/beanPresets.ts'
 import { parseBeanCard } from '../src/domain/beanCard.ts'
+import { peakDates, restStageInfo, validPeakWindow } from '../src/domain/rest.ts'
+import { finishedBean, roastedStock } from '../src/domain/stock.ts'
+import type { Bean, BrewRecord, RoastBatch, RoastEvent } from '../src/domain/types.ts'
 
 let passed = 0
 function test(name, fn) {
@@ -327,17 +331,57 @@ test('大致风味只与自身后代互斥，其他分支仍可累加', () => {
   assert.equal(conflictingFlavor(orange, [orange]), undefined)
 })
 
-test('豆卡主色按风味大类计数，平票保留添加顺序，无风味保留默认配色', () => {
+test('豆卡使用每个具体风味等比例混色，选择顺序与重复标签不改变结果', () => {
   const orange = { id: 'orange', label: '甜橙', category: 'fruity' }
-  const lemon = { id: 'lemon', label: '柠檬', category: 'fruity' }
+  const blueberry = { id: 'blueberry', label: '蓝莓', category: 'fruity' }
   const jasmine = { id: 'jasmine', label: '茉莉', category: 'floral' }
-  assert.equal(dominantFlavorColor([orange, jasmine]), '#DF8050')
-  assert.equal(dominantFlavorColor([jasmine, orange]), '#CD79A5')
-  assert.equal(dominantFlavorColor([jasmine, orange, lemon]), '#DF8050')
-  assert.equal(dominantFlavorColor([]), undefined)
-  assert.equal(dominantFlavorColor([{ id: 'legacy', label: '旧风味', category: 'unknown' }]), undefined)
+  assert.equal(flavorChoiceColor(orange), '#DE822D')
+  assert.equal(flavorChoiceColor(blueberry), '#5968AD')
+  const blend = mixedFlavorColor([orange, blueberry])
+  assert.equal(blend, mixedFlavorColor([blueberry, orange]))
+  assert.equal(blend, mixedFlavorColor([orange, blueberry, orange]))
+  assert.notEqual(blend, flavorChoiceColor(orange))
+  assert.notEqual(blend, flavorChoiceColor(blueberry))
+  assert.equal(mixedFlavorColor([orange]), '#DE822D')
+  assert.equal(mixedFlavorColor([]), undefined)
+  assert.equal(mixedFlavorColor([orange, jasmine, blueberry]), mixedFlavorColor([blueberry, orange, jasmine]))
+  assert.notEqual(mixedFlavorColor([orange, jasmine]), mixedFlavorColor([orange, jasmine, blueberry]))
+  assert.equal(mixFlavorColors(['#123456', '#123456']), '#123456')
+  assert.equal(mixFlavorColors(['#FFFFFF', '#000000']), '#636363')
   assert.equal(flavorEnglish({ id: 'sweet_basic', label: '糖类' }), 'Sugar')
-  assert.equal(flavorEnglish({ id: 'orange', label: '甜橙' }), 'Sweet orange')
+})
+
+test('B 配色的具体风味独立取色，文字对比度达标', () => {
+  for (const cat of FLAVOR_CATEGORIES) {
+    for (const node of [cat, ...cat.subcategories, ...cat.subcategories.flatMap(group => group.descriptors)]) {
+      const color = resolveFlavorColor(node, cat.color)
+      for (const amount of [1, .93, .91]) {
+        const fill = tintFlavorColor(color, amount)
+        assert.ok(flavorContrast(fill, flavorTextColor(fill)) >= 4.5)
+      }
+    }
+  }
+})
+
+test('名称匹配颜色并固定，未知风味在父级色系内稳定推荐，迁移不恢复已删除的分类', () => {
+  assert.equal(recommendFlavorColor({ id: 'new', label: '石榴' }), '#B4475C')
+  assert.equal(recommendFlavorColor({ id: 'new', label: '', labelEn: 'Citrus' }), '#D79A2F')
+  assert.equal(recommendFlavorColor({ id: 'new', label: '未知', labelEn: 'Pomegranate' }), '#B4475C')
+  assert.equal(recommendFlavorColor({ id: 'new', label: '蜂蜜' }), '#C69E37')
+  assert.equal(recommendFlavorColor({ id: 'new', label: '木屑' }), '#A58158')
+  const unknown = { id: 'custom', label: '自定义香气' }
+  assert.equal(recommendFlavorColor(unknown, '#A17F56'), recommendFlavorColor({ ...unknown, label: '改名' }, '#A17F56'))
+  const original: FlavorCategory[] = [{ id: 'fruity', label: '水果', color: '#DF8050', subcategories: [{ id: 'custom', label: '自定义', descriptors: [
+    { id: 'manual', label: '新名称', color: '#123456', colorMode: 'fixed' }, { id: 'follow', label: '跟随', colorMode: 'inherit' }
+  ] }] }]
+  const updated = upgradeFlavorColors(original)
+  assert.equal(updated.length, 1)
+  assert.equal(updated[0].color, '#C14A5A')
+  assert.equal(updated[0].subcategories[0].descriptors[0].color, '#123456')
+  const parent = { ...updated[0].subcategories[0], color: '#654321' }
+  assert.equal(resolveFlavorColor(parent.descriptors[1], parent.color), '#654321')
+  assert.deepEqual(updated, upgradeFlavorColors(updated))
+  assert.equal(upgradeFlavorColors([{ ...original[0], colorMode: 'fixed' }])[0].color, '#DF8050')
 })
 
 test('AI 风味兼容中英文别名和备注中的显式风味段，具体词优先于方向词', () => {
@@ -349,6 +393,83 @@ test('AI 风味兼容中英文别名和备注中的显式风味段，具体词�
   assert.deepEqual(matchFlavorText(fallback.flavors ?? '').map(item => item.id).sort(), ['category:floral', 'honey', 'subcategory:fruity/citrus'])
   assert.deepEqual(matchFlavorText('水果、柑橘类、甜橙').map(item => item.id), ['orange'])
   assert.equal(parseBeanCard('名称｜测试豆\n风味｜甜橙\n风味笔记｜蓝莓').flavors, undefined)
+})
+
+test('同一生豆的各炉按独立日期和天数计算赏味期', () => {
+  const today = new Date('2026-12-11T12:00:00')
+  const first = { startDay: 10, endDay: 25 }
+  const second = { startDay: 2, endDay: 7 }
+  assert.equal(restStageInfo('2026-12-05', today, first).stage, 'resting')
+  assert.equal(restStageInfo('2026-12-05', today, second).stage, 'peak')
+  assert.deepEqual(peakDates('2026-12-05', first), { start: '2026-12-15', end: '2026-12-30' })
+  assert.equal(validPeakWindow({ startDay: 7, endDay: 6 }), false)
+  assert.equal(validPeakWindow({ startDay: -1, endDay: 21 }), false)
+  assert.equal(validPeakWindow({ startDay: 2.5, endDay: 21 }), false)
+})
+
+test('熟豆喝完可归档，剩余生豆或其他炉次尚未喝完时仍保留豆仓', () => {
+  const green = { id: 'g', kind: 'green', remainingGrams: 0 } as Bean
+  const roasts = [1, 2].map(id => ({ id: `r${id}`, beanId: 'g', completed: true, outGrams: 30 } as RoastBatch))
+  const brews = [{ roastBatchId: 'r1', params: { doseGrams: 30 } }] as BrewRecord[]
+  assert.equal(roastedStock(roasts[0], brews), 0)
+  assert.equal(finishedBean(green, roasts, brews), false)
+  brews.push({ roastBatchId: 'r2', params: { doseGrams: 30 } } as BrewRecord)
+  assert.equal(finishedBean(green, roasts, brews), true)
+  assert.equal(finishedBean({ ...green, remainingGrams: 50 }, roasts, brews), false)
+  assert.equal(finishedBean({ ...green, stockPending: true }, roasts, brews), false)
+  assert.equal(finishedBean({ ...green, kind: 'purchased_roasted' }, [], []), true)
+  assert.equal(finishedBean(green, [], []), false)
+})
+
+test('冲煮方案保留一位小数，缩放终点和往返累计水量准确', () => {
+  const steps = toBrewSteps([{ action: 'pour', seconds: 10, grams: 30.2, pattern: 'circle', note: '' }, { action: 'pour', seconds: 10, grams: 220.3, pattern: 'circle', note: '' }])
+  assert.equal(steps.at(-1)?.toGrams, 250.5)
+  assert.deepEqual(fromBrewSteps(steps).map(step => step.grams), [30.2, 220.3])
+  const scaled = scaleBrewSteps(BUILTIN_RECIPES.find(recipe => recipe.id === 'v60_pulsed')!, 250.5)
+  assert.equal(scaled.at(-1)?.toGrams, 250.5)
+  assert.ok(scaled.every(step => Math.abs(step.toGrams * 10 - Math.round(step.toGrams * 10)) < 1e-9))
+})
+
+test('发展时长优先取一爆到下豆，无一爆时独立填写，不要求二爆', () => {
+  const events: RoastEvent[] = [
+    { type: 'charge', atSecond: 0, temperature: 205 },
+    { type: 'dryEnd', atSecond: 240, temperature: 158 },
+    { type: 'drop', atSecond: 600, temperature: 216 }
+  ]
+  assert.equal(developmentSeconds(events), undefined)
+  assert.equal(developmentSeconds(events, 90), 90)
+  assert.equal(computeDTR(events, 600, 90), 15)
+  assert.deepEqual(computePhaseRatio(events, 600, 90), { drying: 40, maillard: 45, development: 15 })
+  events.splice(2, 0, { type: 'firstCrack', atSecond: 450, temperature: 201 }, { type: 'firstCrackDense', atSecond: 480, temperature: 208 })
+  assert.equal(developmentSeconds(events, 90), 150)
+  assert.equal(computeDTR(events, 600, 90), 25)
+  events.splice(4, 0, { type: 'secondCrack', atSecond: 560, temperature: 220 })
+  assert.equal(developmentSeconds(events), 150)
+  const parsed = parseArtisanAlog('# First crack dense: 480 208\n# Second crack: 560 220\ntime,bt\n0,205\n600,225')
+  assert.ok(parsed.events.some(event => event.type === 'firstCrackDense'))
+  assert.ok(parsed.events.some(event => event.type === 'secondCrack'))
+})
+
+test('可编辑词库允许分支停在任意一层，识别、命名、颜色和互斥读取同一份资料', () => {
+  const categories: FlavorCategory[] = [
+    { id: 'nutty_cocoa', label: '坚果与可可', color: '#123456', subcategories: [
+      { id: 'wood', label: '木屑', labelEn: 'Wood shavings', descriptors: [] },
+      { id: 'nutty', label: '坚果', descriptors: [{ id: 'custom_nut', label: '坚果', description: '温暖的坚果香' }] }
+    ] },
+    { id: 'fruity', label: '果味方向', color: '#654321', subcategories: [] }
+  ]
+  validateFlavorCategories(categories)
+  const matches = matchFlavorText('木屑、坚果、果味方向', categories)
+  assert.deepEqual(matches.map(item => item.id), ['subcategory:nutty_cocoa/wood', 'custom_nut', 'category:fruity'])
+  assert.equal(flavorChoiceLabel({ id: 'category:fruity', label: '旧名称', category: 'fruity', level: 'category' }, categories), '果味方向')
+  assert.equal(flavorChoiceLabel({ id: 'deleted', label: '历史风味', category: 'removed' }, categories), '历史风味')
+  assert.equal(flavorEnglish({ id: 'nutty', label: '坚果', labelEn: 'My nuts' }), 'My nuts')
+  assert.equal(mixedFlavorColor(matches, categories), mixFlavorColors(matches.map(item => flavorChoiceColor(item, categories))))
+  const duplicate = JSON.parse(JSON.stringify(categories))
+  duplicate[0].subcategories[0].descriptors.push({ id: 'custom_nut', label: '重复' })
+  assert.throws(() => validateFlavorCategories(duplicate), /重复/)
+  assert.throws(() => validateFlavorCategories([]), /至少保留/)
+  assert.throws(() => validateFlavorCategories([{ ...categories[0], color: 'red' }]), /颜色/)
 })
 
 console.log(`\n${passed} 项断言通过\n`)

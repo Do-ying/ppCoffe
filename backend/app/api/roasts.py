@@ -26,7 +26,7 @@ from ..models.bean import Bean
 from ..models.brew import BrewRecord
 from ..models.mixins import utcnow
 from ..models.rest import RestEvent
-from ..models.roast import RoastBatch, RoastCurve
+from ..models.roast import ROAST_EVENT_TYPES, RoastBatch, RoastCurve
 from ..schemas import CompareRoastsSchema, RoastCreateSchema, RoastImportSchema, RoastUpdateSchema
 from ..security import current_user, ensure_owner
 from ..services import cache
@@ -74,12 +74,24 @@ def _has_linked_records(roast_id: str) -> bool:
 
 def _recompute(roast: RoastBatch) -> None:
     """根据事件重算失重率 / 发展比 / 阶段占比。"""
+    drop = roast_domain.find_event(roast.events or [], "drop")
+    for event_type, after in (("firstCrackDense", "firstCrack"), ("secondCrack", "firstCrackDense")):
+        event = roast_domain.find_event(roast.events or [], event_type)
+        prior = roast_domain.find_event(roast.events or [], after)
+        if event_type == "secondCrack" and prior is None:
+            prior = roast_domain.find_event(roast.events or [], "firstCrack")
+        if event and (event["atSecond"] <= 0 or (drop and event["atSecond"] >= drop["atSecond"]) or (prior and event["atSecond"] <= prior["atSecond"])):
+            raise ValidationFailed("新增节点须按先后顺序记录且早于下豆", field="events")
+    roast.development_seconds = roast_domain.development_seconds(roast.events or [], roast.development_seconds)
+    if roast.development_seconds is not None and not 0 <= roast.development_seconds <= (roast.total_seconds or 0):
+        raise ValidationFailed("发展时长不能超过总时长", field="developmentSeconds")
     metrics = roast_domain.compute_roast_metrics(
         {
             "greenGrams": roast.green_grams or 0,
             "outGrams": roast.out_grams or 0,
             "totalSeconds": roast.total_seconds or 0,
             "events": roast.events or [],
+            "developmentSeconds": roast.development_seconds,
         }
     )
     roast.weight_loss_percent = metrics["weightLossPercent"]
@@ -189,8 +201,8 @@ def create_roast():
         if existing is not None:
             return ok(existing.to_dict(), status=201)
 
-    green_grams = int(data.get("greenGrams") or 0)
-    out_grams = int(data.get("outGrams") or 0)
+    green_grams = float(data.get("greenGrams") or 0)
+    out_grams = float(data.get("outGrams") or 0)
     assert_roast_quantity(bean, green_grams, out_grams)
 
     roast = RoastBatch(
@@ -202,12 +214,14 @@ def create_roast():
         green_grams=green_grams,
         out_grams=out_grams,
         total_seconds=int(data.get("totalSeconds") or 0),
+        development_seconds=data.get("developmentSeconds"),
         events=data.get("events") or [],
         cupping_score=data.get("cuppingScore"),
         notes=data.get("notes"),
         roast_date=parse_datetime(data.get("roastDate"), name="roastDate") or utcnow(),
         target_profile_id=data.get("targetProfileId"),
         roast_level=data.get("roastLevel"),
+        peak_window=data.get("peakWindow"),
     )
     points = data.get("curve") or []
     if points and not roast.events:
@@ -223,6 +237,8 @@ def create_roast():
     if points:
         _ensure_curve(roast, points, "live" if data.get("curve") else "keypoint")
 
+    if roast.peak_window is not None and not roast.is_completed():
+        raise ValidationFailed("完成烘焙后才能设置赏味期", field="peakWindow")
     _recompute(roast)
     db.session.add(roast)
     db.session.commit()
@@ -271,11 +287,13 @@ def update_roast(roast_id: str):
     if "roaster" in data:
         roast.roaster = data.get("roaster")
     if "greenGrams" in data:
-        roast.green_grams = int(data.get("greenGrams") or 0)
+        roast.green_grams = float(data.get("greenGrams") or 0)
     if "outGrams" in data:
-        roast.out_grams = int(data.get("outGrams") or 0)
+        roast.out_grams = float(data.get("outGrams") or 0)
     if "totalSeconds" in data:
         roast.total_seconds = int(data.get("totalSeconds") or 0)
+    if "developmentSeconds" in data:
+        roast.development_seconds = data.get("developmentSeconds")
     if "events" in data:
         roast.events = data.get("events") or []
     if "cuppingScore" in data:
@@ -288,6 +306,10 @@ def update_roast(roast_id: str):
         roast.target_profile_id = data.get("targetProfileId")
     if "roastLevel" in data:
         roast.roast_level = data.get("roastLevel")
+    if "peakWindow" in data:
+        if data["peakWindow"] is not None and not roast.is_completed():
+            raise ValidationFailed("完成烘焙后才能设置赏味期", field="peakWindow")
+        roast.peak_window = data["peakWindow"]
 
     if was_completed and not roast.is_completed() and _has_linked_records(roast.id):
         raise Conflict("已有冲煮或养豆记录的炉次须保持已完成")
@@ -296,6 +318,8 @@ def update_roast(roast_id: str):
 
     if "curve" in data and data.get("curve"):
         _ensure_curve(roast, data["curve"], "live")
+    elif roast.curve is not None and "events" in data:
+        roast.curve.events = roast.events
     elif roast.curve is None and roast.events:
         _ensure_curve(
             roast,
@@ -316,8 +340,14 @@ def delete_roast(roast_id: str):
     db.session.refresh(roast, with_for_update=True)
     if roast.bean_id != bean.id:
         raise Conflict("炉次归属已变更，请刷新后重试")
-    if _has_linked_records(roast.id):
+    cascade = request.args.get("cascade") == "true"
+    if not cascade and _has_linked_records(roast.id):
         raise Conflict("请先处理关联的冲煮和养豆记录")
+    if cascade:
+        for brew in db.session.query(BrewRecord).filter_by(roast_batch_id=roast.id).with_for_update().all():
+            db.session.delete(brew)
+        for event in db.session.query(RestEvent).filter_by(roast_batch_id=roast.id).with_for_update().all():
+            db.session.delete(event)
     db.session.delete(roast)
     db.session.commit()
 
@@ -336,13 +366,7 @@ def append_event(roast_id: str):
     body = request.get_json(silent=True) or {}
 
     event_type = body.get("type")
-    if event_type not in roast_domain.__dict__.get("ROAST_EVENT_TYPES", ()) and event_type not in (
-        "charge",
-        "turningPoint",
-        "dryEnd",
-        "firstCrack",
-        "drop",
-    ):
+    if event_type not in ROAST_EVENT_TYPES:
         raise ValidationFailed(
             "未知的事件类型",
             details={"type": event_type},
@@ -461,8 +485,8 @@ def import_roast():
     bean = lock_bean_for_stock(data["beanId"])
     ensure_owner(bean, user)
     _require_green(bean)
-    green_grams = int(data.get("greenGrams") or 0)
-    out_grams = int(data.get("outGrams") or 0)
+    green_grams = float(data.get("greenGrams") or 0)
+    out_grams = float(data.get("outGrams") or 0)
     assert_roast_quantity(bean, green_grams, out_grams)
     roast = RoastBatch(
         id=new_id("rb"),
@@ -476,6 +500,7 @@ def import_roast():
         events=events,
         roast_date=parse_datetime(data.get("roastDate"), name="roastDate") or utcnow(),
         roast_level=data.get("roastLevel"),
+        development_seconds=data.get("developmentSeconds"),
     )
     _recompute(roast)
     _ensure_curve(

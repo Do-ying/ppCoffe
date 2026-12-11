@@ -9,11 +9,13 @@ from __future__ import annotations
 from flask import Blueprint, current_app
 
 from ..domain import roast as roast_domain
-from ..domain.flavor import load_flavor_wheel
+from ..domain.flavor import load_flavor_wheel, upgrade_flavor_colors
 from ..domain.methods import load_methods
 from ..extensions import db
 from ..models import FlavorCategory
 from ..envelope import ok
+from ..schemas import FlavorCatalogSchema
+from .helpers import parse_with
 from ..services import cache
 
 bp = Blueprint("metadata", __name__)
@@ -33,7 +35,25 @@ def flavor_wheel():
     ttl = current_app.config.get("CACHE_TTL_METADATA", 3600)
     data = cache.cached("flavor-wheel", "all", load_flavor_wheel, ttl)
     rows = db.session.query(FlavorCategory).order_by(FlavorCategory.position).all()
-    return ok({**data, "categories": [row.payload for row in rows] if rows else data["categories"]})
+    categories = [row.payload for row in rows] if rows else data["categories"]
+    upgraded = upgrade_flavor_colors(categories)
+    if rows and upgraded != categories:
+        for row, category in zip(rows, upgraded):
+            row.payload = category
+        db.session.commit()
+    return ok({**data, "categories": upgraded})
+
+
+@bp.patch("/flavor-wheel")
+def update_flavor_wheel():
+    """替换当前词库；记录中的已选标签是独立快照，不级联删除。"""
+    data = parse_with(FlavorCatalogSchema())
+    data["categories"] = upgrade_flavor_colors(data["categories"])
+    db.session.query(FlavorCategory).delete(synchronize_session=False)
+    for position, category in enumerate(data["categories"]):
+        db.session.add(FlavorCategory(id=category["id"], position=position, payload=category))
+    db.session.commit()
+    return ok({**load_flavor_wheel(), "categories": data["categories"]})
 
 
 @bp.get("/roast-phases")

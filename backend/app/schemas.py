@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from marshmallow import EXCLUDE, Schema, ValidationError, fields, validate
+from marshmallow import EXCLUDE, Schema, ValidationError, fields, validate, validates_schema
 
 __all__ = [
     "BaseSchema",
@@ -66,6 +66,7 @@ class FlavorAxesSchema(BaseSchema):
 
 
 class FlavorDescriptorSchema(BaseSchema):
+    color = fields.String(required=False, validate=validate.Regexp(r"^#[0-9a-fA-F]{6}$"))
     level = fields.String(required=False, validate=validate.OneOf(["category", "subcategory", "descriptor"]))
     subcategory = fields.String(required=False, allow_none=True)
     id = fields.String(required=True)
@@ -199,8 +200,8 @@ class BeanCreateSchema(BaseSchema):
     )
     agtron = fields.Integer(required=False, allow_none=True)
     roastDate = fields.String(required=False, allow_none=True)
-    weightGrams = fields.Integer(required=False, validate=validate.Range(min=0))
-    remainingGrams = fields.Integer(required=False, validate=validate.Range(min=0))
+    weightGrams = fields.Float(required=False, validate=validate.Range(min=0))
+    remainingGrams = fields.Float(required=False, validate=validate.Range(min=0))
     flavorGuidance = fields.List(fields.Dict(), required=False)
     tags = fields.List(fields.String(), required=False)
     imageUrl = fields.String(required=False, allow_none=True)
@@ -228,8 +229,8 @@ class BeanUpdateSchema(BaseSchema):
     )
     agtron = fields.Integer(required=False, allow_none=True)
     roastDate = fields.String(required=False, allow_none=True)
-    weightGrams = fields.Integer(required=False, validate=validate.Range(min=0))
-    remainingGrams = fields.Integer(required=False, validate=validate.Range(min=0))
+    weightGrams = fields.Float(required=False, validate=validate.Range(min=0))
+    remainingGrams = fields.Float(required=False, validate=validate.Range(min=0))
     flavorGuidance = fields.List(fields.Dict(), required=False)
     tags = fields.List(fields.String(), required=False)
     imageUrl = fields.String(required=False, allow_none=True)
@@ -250,7 +251,7 @@ class BeanUpdateSchema(BaseSchema):
 class RoastEventSchema(BaseSchema):
     type = fields.String(
         required=True,
-        validate=validate.OneOf(["charge", "turningPoint", "dryEnd", "firstCrack", "drop"]),
+        validate=validate.OneOf(["charge", "turningPoint", "dryEnd", "firstCrack", "firstCrackDense", "secondCrack", "drop"]),
     )
     atSecond = fields.Integer(required=True, validate=validate.Range(min=0))
     temperature = fields.Float(required=True)
@@ -263,14 +264,27 @@ class RoastCurvePointSchema(BaseSchema):
     ror = fields.Float(required=False, allow_none=True)
 
 
+class PeakWindowSchema(BaseSchema):
+    startDay = fields.Integer(required=True, strict=True, validate=validate.Range(min=0))
+    endDay = fields.Integer(required=True, strict=True, validate=validate.Range(min=0))
+
+    @validates_schema
+    def validate_days(self, data, **kwargs):
+        if "startDay" not in data or "endDay" not in data:
+            raise ValidationError("请同时填写开始日和结束日")
+        if data["endDay"] < data["startDay"]:
+            raise ValidationError("结束日不得早于开始日", field_name="endDay")
+
+
 class RoastCreateSchema(BaseSchema):
     beanId = fields.String(required=True)
     batchNo = fields.String(required=True)
     submissionId = fields.String(validate=validate.Length(min=1, max=64))
     roaster = fields.String(required=False, allow_none=True)
-    greenGrams = fields.Integer(required=False, validate=validate.Range(min=0))
-    outGrams = fields.Integer(required=False, validate=validate.Range(min=0))
+    greenGrams = fields.Float(required=False, validate=validate.Range(min=0))
+    outGrams = fields.Float(required=False, validate=validate.Range(min=0))
     totalSeconds = fields.Integer(required=False, validate=validate.Range(min=0))
+    developmentSeconds = fields.Integer(required=False, allow_none=True, validate=validate.Range(min=0))
     events = fields.List(fields.Nested(RoastEventSchema), required=False)
     curve = fields.List(fields.Nested(RoastCurvePointSchema), required=False)
     cuppingScore = fields.Float(required=False, validate=validate.Range(min=0, max=100))
@@ -281,6 +295,7 @@ class RoastCreateSchema(BaseSchema):
     notes = fields.String(required=False, allow_none=True)
     roastDate = fields.String(required=False, allow_none=True)
     targetProfileId = fields.String(required=False, allow_none=True)
+    peakWindow = fields.Nested(PeakWindowSchema, required=False, allow_none=True)
 
 
 class RestEventCreateSchema(BaseSchema):
@@ -315,9 +330,10 @@ class RoastUpdateSchema(BaseSchema):
     beanId = fields.String(required=False)
     batchNo = fields.String(required=False)
     roaster = fields.String(required=False, allow_none=True)
-    greenGrams = fields.Integer(required=False, validate=validate.Range(min=0))
-    outGrams = fields.Integer(required=False, validate=validate.Range(min=0))
+    greenGrams = fields.Float(required=False, validate=validate.Range(min=0))
+    outGrams = fields.Float(required=False, validate=validate.Range(min=0))
     totalSeconds = fields.Integer(required=False, validate=validate.Range(min=0))
+    developmentSeconds = fields.Integer(required=False, allow_none=True, validate=validate.Range(min=0))
     events = fields.List(fields.Nested(RoastEventSchema), required=False)
     curve = fields.List(fields.Nested(RoastCurvePointSchema), required=False)
     cuppingScore = fields.Float(required=False, validate=validate.Range(min=0, max=100))
@@ -328,6 +344,7 @@ class RoastUpdateSchema(BaseSchema):
     notes = fields.String(required=False, allow_none=True)
     roastDate = fields.String(required=False, allow_none=True)
     targetProfileId = fields.String(required=False, allow_none=True)
+    peakWindow = fields.Nested(PeakWindowSchema, required=False, allow_none=True)
 
 
 # --------------------------------------------------------------------- #
@@ -443,7 +460,50 @@ class RoastImportSchema(BaseSchema):
     mapping = fields.Dict(required=False, allow_none=True)
     batchNo = fields.String(required=False, allow_none=True)
     roaster = fields.String(required=False, allow_none=True)
-    greenGrams = fields.Integer(required=False, allow_none=True)
-    outGrams = fields.Integer(required=False, allow_none=True)
+    greenGrams = fields.Float(required=False, allow_none=True)
+    outGrams = fields.Float(required=False, allow_none=True)
+    developmentSeconds = fields.Integer(required=False, allow_none=True, validate=validate.Range(min=0))
     roastLevel = fields.String(validate=validate.OneOf(["light", "medium", "medium_dark", "dark"]))
     roastDate = fields.String()
+
+
+class FlavorCatalogNoteSchema(BaseSchema):
+    color = fields.String(required=False, validate=validate.Regexp(r"^#[0-9a-fA-F]{6}$"))
+    colorMode = fields.String(required=False, validate=validate.OneOf(["fixed", "inherit"]))
+    id = fields.String(required=True, validate=validate.Regexp(r"^[a-zA-Z0-9_-]{1,64}$"))
+    label = fields.String(required=True, validate=validate.Length(min=1, max=100))
+    labelEn = fields.String(required=False)
+    description = fields.String(required=False)
+
+    @validates_schema
+    def nonempty_name(self, data, **kwargs):
+        if not data["label"].strip():
+            raise ValidationError("请填写风味名称", field_name="label")
+
+
+class FlavorCatalogGroupSchema(FlavorCatalogNoteSchema):
+    descriptors = fields.List(fields.Nested(FlavorCatalogNoteSchema), required=True)
+
+
+class FlavorCatalogCategorySchema(FlavorCatalogNoteSchema):
+    color = fields.String(required=True, validate=validate.Regexp(r"^#[0-9a-fA-F]{6}$"))
+    subcategories = fields.List(fields.Nested(FlavorCatalogGroupSchema), required=True)
+
+
+class FlavorCatalogSchema(BaseSchema):
+    categories = fields.List(fields.Nested(FlavorCatalogCategorySchema), required=True, validate=validate.Length(min=1))
+
+    @validates_schema
+    def unique_ids(self, data, **kwargs):
+        categories, descriptors = set(), set()
+        def remember(ids, key):
+            if key in ids:
+                raise ValidationError("风味编号重复", field_name="categories")
+            ids.add(key)
+        for category in data["categories"]:
+            remember(categories, category["id"])
+            groups = set()
+            for group in category["subcategories"]:
+                remember(groups, group["id"])
+                for note in group["descriptors"]:
+                    remember(descriptors, note["id"])

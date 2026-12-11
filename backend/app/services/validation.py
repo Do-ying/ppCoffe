@@ -51,7 +51,7 @@ def lock_bean_for_stock(bean_id: str) -> Bean:
 
 def used_green_grams(
     bean_id: str, exclude_roast_id: Optional[str] = None
-) -> int:
+) -> float:
     """该购入批次下**已完成炉次**的投豆克数之和。"""
     stmt = select(RoastBatch).where(RoastBatch.bean_id == bean_id)
     if exclude_roast_id:
@@ -59,13 +59,13 @@ def used_green_grams(
     roasts = db.session.execute(
         stmt.with_for_update().execution_options(populate_existing=True)
     ).scalars().all()
-    return sum(roast.green_grams for roast in roasts if roast.is_completed())
+    return round(sum(roast.green_grams for roast in roasts if roast.is_completed()), 2)
 
 
 def assert_roast_quantity(
     bean: Bean,
-    green_grams: int,
-    out_grams: int,
+    green_grams: float,
+    out_grams: float,
     exclude_roast_id: Optional[str] = None,
 ) -> None:
     """校验一炉的克数与该批次的累计用量。
@@ -96,13 +96,13 @@ def assert_roast_quantity(
 
     purchased = bean.weight_grams or 0
     used = used_green_grams(bean.id, exclude_roast_id)
-    if used + green_grams > purchased:
+    if round(used + green_grams, 2) > purchased:
         raise Conflict(
             "生豆用量超出购入克数",
             details={
                 "purchasedGrams": purchased,
                 "usedGreenGrams": used,
                 "requestedGrams": green_grams,
-                "remainingGrams": max(purchased - used, 0),
+                "remainingGrams": max(round(purchased - used, 2), 0),
             },
         )

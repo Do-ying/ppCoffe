@@ -53,12 +53,18 @@ export function findEvent(events: RoastEvent[], type: RoastEventType): RoastEven
   return events.find(e => e.type === type)
 }
 
-/** 发展比 DTR（%） */
-export function computeDTR(events: RoastEvent[], totalSeconds: number): number {
+/** 有一爆记录时自动计算，否则使用独立填写的发展时长（秒）。 */
+export function developmentSeconds(events: RoastEvent[], manual?: number | null): number | undefined {
   const fc = findEvent(events, 'firstCrack')
   const drop = findEvent(events, 'drop')
-  if (!fc || !drop || !totalSeconds) return 0
-  return Number((((drop.atSecond - fc.atSecond) / totalSeconds) * 100).toFixed(1))
+  if (fc && drop && drop.atSecond >= fc.atSecond) return drop.atSecond - fc.atSecond
+  return manual != null && Number.isFinite(manual) && manual >= 0 ? manual : undefined
+}
+
+export function computeDTR(events: RoastEvent[], totalSeconds: number, manual?: number | null): number {
+  const seconds = developmentSeconds(events, manual)
+  if (seconds == null || !totalSeconds) return 0
+  return Number(((seconds / totalSeconds) * 100).toFixed(1))
 }
 
 /** 失重率（%） */
@@ -70,20 +76,22 @@ export function computeWeightLoss(greenGrams: number, outGrams: number): number 
 /** 三个阶段的时长占比（%） */
 export function computePhaseRatio(
   events: RoastEvent[],
-  totalSeconds: number
+  totalSeconds: number,
+  manual?: number | null
 ): { drying: number; maillard: number; development: number } {
   const charge = findEvent(events, 'charge')
   const de = findEvent(events, 'dryEnd')
   const fc = findEvent(events, 'firstCrack')
   const drop = findEvent(events, 'drop')
-  if (!charge || !de || !fc || !drop || !totalSeconds) {
-    return { drying: 0, maillard: 0, development: 0 }
+  const development = developmentSeconds(events, manual)
+  if (!charge || !de || !drop || development == null || !totalSeconds) {
+    return { drying: 0, maillard: 0, development: totalSeconds && development != null ? Number((development / totalSeconds * 100).toFixed(1)) : 0 }
   }
   const pct = (v: number) => Number(((v / totalSeconds) * 100).toFixed(1))
   return {
     drying: pct(de.atSecond - charge.atSecond),
-    maillard: pct(fc.atSecond - de.atSecond),
-    development: pct(drop.atSecond - fc.atSecond)
+    maillard: pct(Math.max(0, (fc?.atSecond ?? drop.atSecond - development) - de.atSecond)),
+    development: pct(development)
   }
 }
 
@@ -92,12 +100,13 @@ export function computeRoastMetrics(batch: {
   greenGrams: number
   outGrams: number
   totalSeconds: number
+  developmentSeconds?: number | null
   events: RoastEvent[]
 }) {
   return {
     weightLossPercent: computeWeightLoss(batch.greenGrams, batch.outGrams),
-    dtrPercent: computeDTR(batch.events, batch.totalSeconds),
-    phaseRatio: computePhaseRatio(batch.events, batch.totalSeconds)
+    dtrPercent: computeDTR(batch.events, batch.totalSeconds, batch.developmentSeconds),
+    phaseRatio: computePhaseRatio(batch.events, batch.totalSeconds, batch.developmentSeconds)
   }
 }
 
@@ -215,6 +224,8 @@ export function checkRorShape(points: RoastPoint[], events: RoastEvent[]): RorAn
     { re: /charge/i, type: 'charge' },
     { re: /turning\s*point|tp\b/i, type: 'turningPoint' },
     { re: /dry\s*end|de\b/i, type: 'dryEnd' },
+    { re: /first\s*crack\s*dense|dense\s*first\s*crack|\bfcd\b/i, type: 'firstCrackDense' },
+    { re: /second\s*crack|\bsc\b/i, type: 'secondCrack' },
     { re: /first\s*crack|\bfc\b/i, type: 'firstCrack' },
     { re: /drop/i, type: 'drop' }
   ]

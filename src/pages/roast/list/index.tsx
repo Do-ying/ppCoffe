@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
-import { View, Text, ScrollView } from '@tarojs/components'
+import { Button, View, Text, ScrollView } from '@tarojs/components'
 import Taro from '@tarojs/taro'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../services'
 import { useResolvedTheme } from '../../../store/useTheme'
 import { useRoasting } from '../../../store/useRoasting'
 import BackBar from '../../../components/back-bar'
+import { confirmRoastDeletion } from '../../../platform/roastActions'
 
 import './index.scss'
 
@@ -17,6 +18,8 @@ function toMMSS(total: number) {
 export default function RoastListPage() {
   const { themeClass } = useResolvedTheme()
   const roastingEnabled = useRoasting(s => s.enabled)
+  const cache = useQueryClient()
+  const [deletingId, setDeletingId] = useState<string>()
   const { data: roasts } = useQuery({ queryKey: ['roasts'], queryFn: api.listRoasts })
   const { data: beans } = useQuery({ queryKey: ['beans'], queryFn: api.listBeans })
 
@@ -119,6 +122,13 @@ export default function RoastListPage() {
                     <Text className="mute list-row__meta">
                       {new Date(r.roastDate).toLocaleDateString().slice(5)}
                     </Text>
+                    <Button className="roast-list__delete" style={{ color: 'var(--danger)' }} ariaLabel={`删除批次${r.batchNo}`} disabled={!!deletingId}
+                      onClick={async event => {
+                        event.stopPropagation()
+                        if (deletingId) return
+                        setDeletingId(r.id)
+                        try { await confirmRoastDeletion(r, cache) } finally { setDeletingId(undefined) }
+                      }}>{deletingId === r.id ? '处理中…' : '删除'}</Button>
                   </View>
                 </View>
               )

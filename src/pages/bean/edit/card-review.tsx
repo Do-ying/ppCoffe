@@ -1,3 +1,4 @@
+import { useFlavorCatalog } from '../../../store/useFlavorCatalog'
 import { matchFlavorText } from '../../../domain/flavor'
 import FlavorTags from '../../../components/flavor-tags'
 import ActionBar from '../../../components/action-bar'
@@ -15,6 +16,7 @@ export default function BeanCardReview({ reading, display, current, color, onApp
   onApply: (reading: BeanCardReading) => void
   onCancel: () => void
 }) {
+  const { categories } = useFlavorCatalog()
   const fields = (Object.keys(BEAN_CARD_FIELDS) as CardField[]).filter(field => reading[field] !== undefined)
   const [selected, setSelected] = useState<string[]>(() => fields.filter(field =>
     field === 'flavors' || !current[field] || current[field] === display(field, reading[field]!)
@@ -40,7 +42,7 @@ export default function BeanCardReview({ reading, display, current, color, onApp
                   <View className="card-review__value">
                     <Text className="card-review__label">{BEAN_CARD_FIELDS[field]}</Text>
                     <Text>{value}</Text>
-                    {field === 'flavors' && <FlavorTags items={matchFlavorText(value)} compact />}
+                    {field === 'flavors' && <FlavorTags items={matchFlavorText(value, categories)} compact />}
                     {existing && existing !== value && <Text className="card-review__current">当前：{existing}</Text>}
                   </View>
                 </View>

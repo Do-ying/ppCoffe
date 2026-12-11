@@ -5,6 +5,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { api } from '../../../services'
 import { BREW_METHODS, BREW_METHOD_CHOICES, METHOD_MAP, POUR_OVER } from '../../../domain/methods'
 import { calendarDate } from '../../../domain/rest'
+import { finishedBean, roastedStock } from '../../../domain/stock'
 import Icon, { type IconName } from '../../../components/icon'
 import { useQuickMethods } from '../../../store/useQuickMethods'
 
@@ -32,6 +33,7 @@ const METHOD_ENGLISH: Record<string, string> = {
 export default function BrewListPage() {
   const { themeClass } = useResolvedTheme()
   const [filter, setFilter] = useState<string>('all')
+  const [showDrunk, setShowDrunk] = useState(false)
   const history = useInfiniteQuery({
     queryKey: ['brews', 'history', filter],
     initialPageParam: null as string | null,
@@ -43,6 +45,13 @@ export default function BrewListPage() {
     getNextPageParam: page => page.pagination?.nextCursor ?? undefined
   })
   const { data: beans } = useQuery({ queryKey: ['beans'], queryFn: api.listBeans })
+  const { data: roasts } = useQuery({ queryKey: ['roasts'], queryFn: api.listRoasts })
+  const { data: allBrews } = useQuery({ queryKey: ['brews', 'stock'], queryFn: api.listAllBrews })
+  const drunk = roasts && allBrews ? (beans?.items ?? []).map(bean => ({ bean,
+    batches: roasts.items.filter(roast => roast.beanId === bean.id && roast.completed && roast.outGrams > 0
+      && roastedStock(roast, allBrews.items) === 0)
+      .sort((a, b) => Date.parse(b.roastDate) - Date.parse(a.roastDate) || b.id.localeCompare(a.id))
+  })).filter(({ bean, batches }) => bean.kind === 'green' ? batches.length > 0 : finishedBean(bean, roasts.items, allBrews.items)) : []
 
   const quickMethodIds = useQuickMethods(state => state.methodIds)
   const quickMethods = BREW_METHOD_CHOICES.filter(method => quickMethodIds.includes(method.id))
@@ -102,7 +111,25 @@ export default function BrewListPage() {
             </View>
           )}
         </View>
-
+        <View className="record-drunk">
+          <Button className="record-drunk__toggle" aria-expanded={showDrunk} onClick={() => setShowDrunk(value => !value)}>
+            <Text className="section-title">这些年喝过的豆</Text>
+            <Text className="dim">{drunk.length} 支 · {showDrunk ? '收起' : '展开'}</Text>
+          </Button>
+          {showDrunk && (drunk.length ? <View className="panel panel--flush">
+            {drunk.map(({ bean, batches }, index) => <View key={bean.id} className={`record-drunk__item${index ? ' record-drunk__item--bordered' : ''}`}>
+              <Button className="record-drunk__bean" onClick={() => go(`/pages/bean/detail/index?id=${encodeURIComponent(bean.id)}`)}>
+                <View><Text className="list-row__title">{bean.name}</Text>
+                  <Text className="dim list-sub">{bean.kind === 'green' ? `${batches.length} 个已喝完的烘焙批次` : '成品豆 · 已喝完'} · {bean.origin.country}</Text></View>
+                <View className="record-chevron" ariaHidden />
+              </Button>
+              {batches.map(roast => <Button key={roast.id} className="record-drunk__batch"
+                onClick={() => go(`/pages/curve/index/index?beanId=${encodeURIComponent(bean.id)}&roastId=${encodeURIComponent(roast.id)}`)}>
+                <Text>{roast.batchNo}</Text><Text className="dim">{calendarDate(new Date(roast.roastDate))} · 本炉记录 ›</Text>
+              </Button>)}
+            </View>)}
+          </View> : <View className="empty empty--inline">喝完的成品豆和烘焙批次会保留在这里。</View>)}
+        </View>
 
         <View className="record-history">
           <Text className="section-title">冲煮记录</Text>

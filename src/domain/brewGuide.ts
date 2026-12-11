@@ -29,7 +29,7 @@ export function toBrewSteps(steps: GuideStep[]): BrewStep[] {
   let grams = 0
   return steps.map(step => ({
     atSecond: seconds += step.seconds,
-    toGrams: grams += step.grams,
+    toGrams: grams = Number((grams + step.grams).toFixed(3)),
     label: BREW_ACTIONS[step.action],
     stage: curveStage[step.action],
     action: step.action,
@@ -45,7 +45,7 @@ export function fromBrewSteps(steps: BrewStep[]): GuideStep[] {
     const end = index === 0 && step.atSecond === 0
       ? Math.min(8, Math.max(1, (steps[1]?.atSecond ?? 9) - 1))
       : step.atSecond
-    const added = Math.max(0, step.toGrams - grams)
+    const added = Math.max(0, Number((step.toGrams - grams).toFixed(3)))
     const result = {
       action: step.action ?? (added === 0 ? 'wait' : step.stage === 'bloom' ? 'bloom' : 'circle') as BrewAction,
       seconds: Math.max(1, end - seconds),
@@ -114,11 +114,12 @@ export function scaleBrewSteps(recipe: Recipe, totalWater: number, totalSeconds 
   const original = stages[stages.length - 1]?.toGrams ?? 0
   const originalSeconds = stages[stages.length - 1]?.atSecond ?? 0
   const seconds = Math.max(stages.length, totalSeconds ?? originalSeconds)
+  const precision = Number.isInteger(totalWater) && stages.every(step => Number.isInteger(step.toGrams)) ? 1 : 10
   let end = 0
   return stages.map((step, index) => {
     end = Math.min(seconds - (stages.length - index - 1), Math.max(end + 1, Math.round(step.atSecond * seconds / originalSeconds)))
     return { ...step, atSecond: end,
-      toGrams: original > 0 ? Math.round(step.toGrams * totalWater / original) : step.toGrams }
+      toGrams: original > 0 ? Math.round(step.toGrams * totalWater / original * precision) / precision : step.toGrams }
   })
 }
 

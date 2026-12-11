@@ -100,7 +100,7 @@ SCHEMAS: Dict[str, Any] = {
             "roastLevel": _str(enum=["light", "medium", "medium_dark", "dark"]),
             "agtron": _int(nullable=True),
             "roastDate": _str(format="date", nullable=True),
-            "weightGrams": _int(),
+            "weightGrams": _num(),
             "remainingGrams": _num(nullable=True),
             "stockBaseGrams": _num(),
             "tags": _arr(_str()),
@@ -125,6 +125,7 @@ SCHEMAS: Dict[str, Any] = {
     "FlavorDescriptor": _obj(
         {
             "id": _str(),
+            "color": _str(pattern="^#[0-9a-fA-F]{6}$"),
             "label": _str(nullable=True),
             "category": _str(nullable=True),
             "intensity": _int(minimum=0, maximum=10),
@@ -228,7 +229,7 @@ SCHEMAS: Dict[str, Any] = {
     ),
     "RoastEvent": _obj(
         {
-            "type": _str(enum=["charge", "turningPoint", "dryEnd", "firstCrack", "drop"]),
+            "type": _str(enum=["charge", "turningPoint", "dryEnd", "firstCrack", "firstCrackDense", "secondCrack", "drop"]),
             "atSecond": _int(),
             "temperature": _num(),
         },
@@ -237,16 +238,23 @@ SCHEMAS: Dict[str, Any] = {
     "RoastCurvePoint": _obj(
         {"t": _int(), "bt": _num(), "et": _num(nullable=True), "ror": _num(nullable=True)}
     ),
+    "PeakWindow": _obj(
+        {"startDay": _int(minimum=0), "endDay": _int(minimum=0)},
+        ["startDay", "endDay"], nullable=True,
+        description="本炉独立赏味期，结束日不得早于开始日；null 沿用默认。烘焙日为第 0 天，仅已完成炉次可设置。",
+    ),
     "RoastBatch": _obj(
         {
             "id": _str(),
             "beanId": _str(),
             "batchNo": _str(),
+            "peakWindow": _ref("PeakWindow"),
             "roaster": _str(),
-            "greenGrams": _int(),
-            "outGrams": _int(),
+            "greenGrams": _num(),
+            "outGrams": _num(),
             "weightLossPercent": _num(),
             "totalSeconds": _int(),
+            "developmentSeconds": _int(nullable=True, minimum=0, description="发展时长（秒），有一爆和下豆时自动计算，否则可手动填写"),
             "events": _arr(_ref("RoastEvent")),
             "dtrPercent": _num(),
             "phaseRatio": _obj(
@@ -321,32 +329,11 @@ SCHEMAS: Dict[str, Any] = {
             "defaultSteps": _arr(_ref("BrewStep")),
         }
     ),
-    "FlavorWheel": _obj(
-        {
-            "version": _str(),
-            "categories": _arr(
-                _obj(
-                    {
-                        "id": _str(),
-                        "label": _str(),
-                        "color": _str(),
-                        "subcategories": _arr(
-                            _obj(
-                                {
-                                    "id": _str(),
-                                    "label": _str(),
-                                    "descriptors": _arr(
-                                        _obj({"id": _str(), "label": _str()})
-                                    ),
-                                }
-                            )
-                        ),
-                    }
-                )
-            ),
-            "defects": _arr(_obj({"id": _str(), "label": _str(), "severity": _int()})),
-        }
-    ),
+    "FlavorCatalogNote": _obj({"id": _str(), "label": _str(), "labelEn": _str(), "description": _str(), "color": _str(pattern="^#[0-9a-fA-F]{6}$"), "colorMode": _str(enum=["fixed", "inherit"])}, ["id", "label"]),
+    "FlavorCatalogGroup": _obj({"id": _str(), "label": _str(), "labelEn": _str(), "description": _str(), "color": _str(pattern="^#[0-9a-fA-F]{6}$"), "colorMode": _str(enum=["fixed", "inherit"]), "descriptors": _arr(_ref("FlavorCatalogNote"))}, ["id", "label", "descriptors"]),
+    "FlavorCatalogCategory": _obj({"id": _str(), "label": _str(), "labelEn": _str(), "description": _str(), "color": _str(pattern="^#[0-9a-fA-F]{6}$"), "colorMode": _str(enum=["fixed", "inherit"]), "subcategories": _arr(_ref("FlavorCatalogGroup"))}, ["id", "label", "color", "subcategories"]),
+    "FlavorCatalogUpdate": _obj({"categories": {"type": "array", "minItems": 1, "items": _ref("FlavorCatalogCategory")}}, ["categories"]),
+    "FlavorWheel": _obj({"version": _str(), "categories": _arr(_ref("FlavorCatalogCategory")), "defects": _arr(_obj({"id": _str(), "label": _str(), "severity": _int()}))}),
     "DerivedCurve": _obj(
         {
             "points": _arr(_ref("CurvePoint")),
@@ -759,7 +746,7 @@ def _paths() -> Dict[str, Any]:
                 "tags": ["烘豆"],
                 "summary": "删除烘焙批次",
                 "operationId": "deleteRoast",
-                "parameters": [_path("roastId", "烘焙批次 ID")],
+                "parameters": [_path("roastId", "烘焙批次 ID"), _query("cascade", _bool(), "显式确认后一并删除关联的冲煮和养豆记录，默认 false")],
                 "responses": {"200": _response("已删除", _obj({"ok": _bool()})), **_COMMON_ERRORS},
             },
         },
@@ -873,6 +860,11 @@ def _paths() -> Dict[str, Any]:
                 "summary": "SCA 风味轮词库",
                 "operationId": "flavorWheel",
                 "responses": {"200": _response("风味轮", _ref("FlavorWheel")), **_COMMON_ERRORS},
+            },
+            "patch": {
+                "tags": ["元数据"], "summary": "保存全局风味资料库（允许没有下级的分类）", "operationId": "updateFlavorWheel",
+                "requestBody": _body("FlavorCatalogUpdate"),
+                "responses": {"200": _response("已保存的风味库", _ref("FlavorWheel")), **_COMMON_ERRORS},
             }
         },
         "/roast-phases": {
@@ -986,8 +978,8 @@ REQUEST_SCHEMAS: Dict[str, Any] = {
             "roastLevel": _str(enum=["light", "medium", "medium_dark", "dark"]),
             "agtron": _int(nullable=True),
             "roastDate": _str(format="date", nullable=True),
-            "weightGrams": _int(),
-            "remainingGrams": _int(),
+            "weightGrams": _num(),
+            "remainingGrams": _num(),
             "tags": _arr(_str()),
             "imageUrl": _str(nullable=True),
             "notes": _str(nullable=True),
@@ -1003,8 +995,8 @@ REQUEST_SCHEMAS: Dict[str, Any] = {
             "roastLevel": _str(enum=["light", "medium", "medium_dark", "dark"]),
             "agtron": _int(nullable=True),
             "roastDate": _str(format="date", nullable=True),
-            "weightGrams": _int(),
-            "remainingGrams": _int(),
+            "weightGrams": _num(),
+            "remainingGrams": _num(),
             "tags": _arr(_str()),
             "imageUrl": _str(nullable=True),
             "notes": _str(nullable=True),
@@ -1070,10 +1062,12 @@ REQUEST_SCHEMAS: Dict[str, Any] = {
         {
             "beanId": _str(),
             "batchNo": _str(),
+            "peakWindow": _ref("PeakWindow"),
             "roaster": _str(nullable=True),
-            "greenGrams": _int(),
-            "outGrams": _int(),
+            "greenGrams": _num(),
+            "outGrams": _num(),
             "totalSeconds": _int(),
+            "developmentSeconds": _int(nullable=True, minimum=0, description="发展时长（秒），有一爆和下豆时自动计算，否则可手动填写"),
             "events": _arr(_ref("RoastEvent")),
             "curve": _arr(_ref("RoastCurvePoint")),
             "cuppingScore": _num(nullable=True),
@@ -1087,10 +1081,12 @@ REQUEST_SCHEMAS: Dict[str, Any] = {
         {
             "beanId": _str(),
             "batchNo": _str(),
+            "peakWindow": _ref("PeakWindow"),
             "roaster": _str(nullable=True),
-            "greenGrams": _int(),
-            "outGrams": _int(),
+            "greenGrams": _num(),
+            "outGrams": _num(),
             "totalSeconds": _int(),
+            "developmentSeconds": _int(nullable=True, minimum=0, description="发展时长（秒），有一爆和下豆时自动计算，否则可手动填写"),
             "events": _arr(_ref("RoastEvent")),
             "curve": _arr(_ref("RoastCurvePoint")),
             "cuppingScore": _num(nullable=True),
@@ -1108,8 +1104,9 @@ REQUEST_SCHEMAS: Dict[str, Any] = {
             "mapping": {"type": "object", "additionalProperties": True, "nullable": True},
             "batchNo": _str(nullable=True),
             "roaster": _str(nullable=True),
-            "greenGrams": _int(nullable=True),
-            "outGrams": _int(nullable=True),
+            "greenGrams": _num(nullable=True),
+            "outGrams": _num(nullable=True),
+            "developmentSeconds": _int(nullable=True, minimum=0),
         },
         ["format", "beanId"],
     ),
@@ -1191,7 +1188,7 @@ def build_spec() -> Dict[str, Any]:
         "openapi": "3.1.0",
         "info": {
             "title": "ppCoffe API",
-            "version": "1.0.0",
+            "version": "1.0.1",
             "description": (
                 "ppCoffe 后端接口：冲煮 + 烘焙双链路咖啡记录工具。\n\n"
                 "统一响应包络：成功 `{\"ok\": true, \"data\": ..., \"meta\": {...}}`；"

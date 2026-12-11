@@ -1,3 +1,4 @@
+import { FLAVOR_PALETTE, isFlavorColor, mixFlavorColors, recommendFlavorColor, resolveFlavorColor } from './flavorColor'
 import flavorNotes from './flavor-notes.json'
 import type { FlavorAxes, FlavorDefect, TempStage } from './types'
 
@@ -8,13 +9,18 @@ import type { FlavorAxes, FlavorDefect, TempStage } from './types'
  */
 
 export interface FlavorSubcategory {
+  color?: string
+  colorMode?: 'fixed' | 'inherit'
+  description?: string
   labelEn?: string
   id: string
   label: string
-  descriptors: { id: string; label: string; labelEn?: string; description?: string; color?: string }[]
+  descriptors: { id: string; label: string; labelEn?: string; description?: string; color?: string; colorMode?: 'fixed' | 'inherit' }[]
 }
 
 export interface FlavorCategory {
+  colorMode?: 'fixed' | 'inherit'
+  description?: string
   labelEn?: string
   id: string
   label: string
@@ -22,11 +28,11 @@ export interface FlavorCategory {
   subcategories: FlavorSubcategory[]
 }
 
-export const FLAVOR_CATEGORIES: FlavorCategory[] = [
+const DEFAULT_FLAVOR_CATEGORIES: FlavorCategory[] = [
   {
     id: 'floral',
     label: '花香',
-    color: '#E8A0BF',
+    color: '#CD79A5',
     subcategories: [
       {
         id: 'floral_light',
@@ -51,7 +57,7 @@ export const FLAVOR_CATEGORIES: FlavorCategory[] = [
   {
     id: 'fruity',
     label: '果香',
-    color: '#D9573B',
+    color: '#DF8050',
     subcategories: [
       {
         id: 'berry',
@@ -98,7 +104,7 @@ export const FLAVOR_CATEGORIES: FlavorCategory[] = [
   {
     id: 'sour_fermented',
     label: '酸 · 发酵',
-    color: '#C0392B',
+    color: '#BD9B4B',
     subcategories: [
       {
         id: 'fermented',
@@ -122,7 +128,7 @@ export const FLAVOR_CATEGORIES: FlavorCategory[] = [
   {
     id: 'green_vegetal',
     label: '绿 · 植物',
-    color: '#5B8C5A',
+    color: '#789B7B',
     subcategories: [
       {
         id: 'green',
@@ -138,7 +144,7 @@ export const FLAVOR_CATEGORIES: FlavorCategory[] = [
   {
     id: 'other',
     label: '其他',
-    color: '#8E8E8E',
+    color: '#82A2B2',
     subcategories: [
       {
         id: 'distinct',
@@ -155,7 +161,7 @@ export const FLAVOR_CATEGORIES: FlavorCategory[] = [
   {
     id: 'roasted',
     label: '烘烤',
-    color: '#7A4A2B',
+    color: '#AC816E',
     subcategories: [
       {
         id: 'roast_basic',
@@ -180,7 +186,7 @@ export const FLAVOR_CATEGORIES: FlavorCategory[] = [
   {
     id: 'spices',
     label: '香料',
-    color: '#B4643C',
+    color: '#BC8B57',
     subcategories: [
       {
         id: 'spice_warm',
@@ -205,7 +211,7 @@ export const FLAVOR_CATEGORIES: FlavorCategory[] = [
   {
     id: 'nutty_cocoa',
     label: '坚果 · 可可',
-    color: '#A1704A',
+    color: '#B39977',
     subcategories: [
       {
         id: 'nutty',
@@ -230,7 +236,7 @@ export const FLAVOR_CATEGORIES: FlavorCategory[] = [
   {
     id: 'sweet',
     label: '甜',
-    color: '#D9A441',
+    color: '#D0AC59',
     subcategories: [
       {
         id: 'sweet_basic',
@@ -246,6 +252,24 @@ export const FLAVOR_CATEGORIES: FlavorCategory[] = [
     ]
   }
 ]
+
+/** 升级旧默认配色，保留自定义颜色、分类与主动选择的继承关系。 */
+export function upgradeFlavorColors(categories: FlavorCategory[]): FlavorCategory[] {
+  const fixed = <T extends { id: string; label: string; color?: string; colorMode?: 'fixed' | 'inherit' }>(node: T, parent?: string): T =>
+    node.colorMode === 'inherit' && parent ? { ...node, color: undefined } : { ...node, color: resolveFlavorColor(node, parent), colorMode: 'fixed' }
+  return categories.map(category => {
+    const legacy = (FLAVOR_PALETTE.legacy as Record<string, string[]>)[category.id] ?? []
+    const color = !category.colorMode && legacy.some(value => value.toLowerCase() === category.color.toLowerCase())
+      ? (FLAVOR_PALETTE.category as Record<string, string>)[category.id] : category.color
+    const cat = fixed({ ...category, color })
+    return { ...cat, subcategories: category.subcategories.map(group => {
+      const sub = fixed(group, cat.color)
+      const parentColor = resolveFlavorColor(sub, cat.color)
+      return { ...sub, descriptors: group.descriptors.map(note => fixed(note, parentColor)) }
+    }) }
+  })
+}
+export const FLAVOR_CATEGORIES = upgradeFlavorColors(DEFAULT_FLAVOR_CATEGORIES)
 
 /** 缺陷清单（SCA 104-2024 缺陷项，简化到常用几条） */
 export const FLAVOR_DEFECTS: FlavorDefect[] = [
@@ -278,10 +302,10 @@ export const DESCRIPTOR_INDEX: Record<string, { label: string; category: string 
 })()
 
 /** 按方式推荐的类别过滤词库 */
-export function descriptorsForCategories(categories: string[]) {
+export function descriptorsForCategories(categories: string[], catalog = FLAVOR_CATEGORIES) {
   const allow = new Set(categories)
   const out: { id: string; label: string; category: string; categoryLabel: string }[] = []
-  FLAVOR_CATEGORIES.filter(c => allow.has(c.id)).forEach(c => {
+  catalog.filter(c => allow.has(c.id)).forEach(c => {
     c.subcategories.forEach(s => {
       s.descriptors.forEach(d => {
         out.push({ id: d.id, label: d.label, category: c.id, categoryLabel: c.label })
@@ -321,7 +345,7 @@ export function matchScore(actual: FlavorAxes, baseline: FlavorAxes): number {
 }
 
 /** 从豆卡的原文中匹配明确出现的风味词。 */
-export function matchFlavorText(text: string): (FlavorChoice & { categoryLabel: string })[] {
+export function matchFlavorText(text: string, categories = FLAVOR_CATEGORIES): (FlavorChoice & { categoryLabel: string })[] {
   const normalized = text.toLowerCase()
   const aliases: Record<string, string[]> = {
     orange: ['橙子', '甜橙', 'orange'], mandarin: ['砂糖橘', '砂糖柑', '沙糖柑', 'mandarin'],
@@ -345,7 +369,7 @@ export function matchFlavorText(text: string): (FlavorChoice & { categoryLabel: 
   const matches = (item: { id: string; label: string; labelEn?: string }, source = normalized) => words(item).some(word => mentions(word, source))
   // Consume specific notes first so “Sweet orange” does not also add “Sweet”.
   let directions = normalized
-  const specificWords = FLAVOR_CATEGORIES.flatMap(cat => cat.subcategories.flatMap(sub => sub.descriptors.flatMap(words)))
+  const specificWords = categories.flatMap(cat => cat.subcategories.flatMap(sub => sub.descriptors.flatMap(words)))
     .filter(word => mentions(word)).sort((a, b) => b.length - a.length)
   for (const word of specificWords) {
     const escaped = word.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
@@ -354,7 +378,7 @@ export function matchFlavorText(text: string): (FlavorChoice & { categoryLabel: 
       : directions.split(word.toLowerCase()).join(' ')
   }
   const result: (FlavorChoice & { categoryLabel: string })[] = []
-  FLAVOR_CATEGORIES.forEach(category => {
+  categories.forEach(category => {
     const categoryLabel = flavorCategoryLabel(category)
     const children: (FlavorChoice & { categoryLabel: string })[] = []
     category.subcategories.forEach(sub => {
@@ -368,7 +392,7 @@ export function matchFlavorText(text: string): (FlavorChoice & { categoryLabel: 
     if (children.length) result.push(...children)
     else if (matches(category, directions)) result.push({ id: `category:${category.id}`, label: categoryLabel, category: category.id, level: 'category', categoryLabel })
   })
-  return result
+  return result.map(item => ({ ...item, color: flavorChoiceColor(item, categories) }))
 }
 
 /** Display metadata also supports catalogues created before descriptions were added. */
@@ -378,14 +402,16 @@ export function flavorNote(item: { id: string; label: string; labelEn?: string; 
 }
 
 export function flavorCategoryLabel(item: { id: string; label: string }) {
-  return item.id === 'fruity' ? '水果' : item.label
+  return item.id === 'fruity' && item.label === '果香' ? '水果' : item.label
 }
 
 export function flavorSubcategoryLabel(item: { id: string; label: string }) {
-  return ({ citrus: '柑橘类', berry: '浆果类', stone_fruit: '核果类', tropical: '热带水果' } as Record<string, string>)[item.id] ?? item.label
+  const legacy = { citrus: ['柑橘', '柑橘类'], berry: ['浆果', '浆果类'], stone_fruit: ['核果', '核果类'] }[item.id]
+  return legacy && item.label === legacy[0] ? legacy[1] : item.label
 }
 
 export interface FlavorChoice {
+  color?: string
   id: string
   label: string
   category: string
@@ -404,7 +430,7 @@ export function conflictingFlavor(item: FlavorChoice, selected: FlavorChoice[], 
 
 /** Branch colors shared by the wheel, category chips and selected flavors. */
 export function flavorColor(category: { id: string; color: string }) {
-  return ({ floral: '#CD79A5', fruity: '#DF8050', sour_fermented: '#BD9B4B', green_vegetal: '#789B7B', other: '#82A2B2', roasted: '#AC816E', spices: '#BC8B57', nutty_cocoa: '#B39977', sweet: '#D0AC59' } as Record<string, string>)[category.id] ?? category.color
+  return category.color
 }
 
 export function flavorEnglish(item: { id: string; label: string; labelEn?: string }) {
@@ -419,15 +445,54 @@ export function flavorEnglish(item: { id: string; label: string; labelEn?: strin
   return item.labelEn ?? labels[item.id] ?? flavorNote(item).labelEn ?? ''
 }
 
-/** The most represented branch supplies the card tint. Ties follow selection order. */
-export function dominantFlavorColor(items: FlavorChoice[], categories = FLAVOR_CATEGORIES) {
-  const counts = new Map<string, number>()
-  items.forEach(item => counts.set(item.category, (counts.get(item.category) ?? 0) + 1))
-  let dominant: FlavorCategory | undefined
-  let most = 0
-  for (const [id, count] of counts) {
-    const category = categories.find(item => item.id === id)
-    if (category && count > most) { dominant = category; most = count }
+/** 按具体风味取色，历史标签在词库删除后仍可使用颜色快照。 */
+export function flavorChoiceColor(item: FlavorChoice, categories = FLAVOR_CATEGORIES) {
+  const cat = categories.find(category => category.id === item.category)
+  if (!cat) return isFlavorColor(item.color) ? item.color : recommendFlavorColor(item)
+  const parentColor = resolveFlavorColor(cat)
+  if (item.level === 'category') return parentColor
+  const group = cat.subcategories.find(sub => sub.id === item.subcategory || sub.descriptors.some(note => note.id === item.id))
+  if (!group) return isFlavorColor(item.color) ? item.color : recommendFlavorColor(item, parentColor)
+  const groupColor = resolveFlavorColor(group, parentColor)
+  if (item.level === 'subcategory') return groupColor
+  const note = group.descriptors.find(entry => entry.id === item.id)
+  return note ? resolveFlavorColor(note, groupColor) : isFlavorColor(item.color) ? item.color : recommendFlavorColor(item, groupColor)
+}
+
+export function mixedFlavorColor(items: FlavorChoice[], categories = FLAVOR_CATEGORIES) {
+  const unique = [...new Map(items.map(item => [item.id, item])).values()]
+  return mixFlavorColors(unique.map(item => flavorChoiceColor(item, categories)))
+}
+
+/** 编辑后的名称按 ID 关联；已删除的词保留记录中原有的名称。 */
+export function flavorChoiceLabel(item: FlavorChoice, categories = FLAVOR_CATEGORIES) {
+  const category = categories.find(cat => cat.id === item.category)
+  if (category && item.level === 'category') return flavorCategoryLabel(category)
+  const group = category?.subcategories.find(sub => sub.id === item.subcategory)
+  if (group && item.level === 'subcategory') return flavorSubcategoryLabel(group)
+  return category?.subcategories.flatMap(sub => sub.descriptors).find(note => note.id === item.id)?.label ?? item.label
+}
+
+/** 允许分支在第一、二层结束；不补造重复的子风味。 */
+export function validateFlavorCategories(value: unknown): asserts value is FlavorCategory[] {
+  if (!Array.isArray(value) || !value.length) throw new Error('请至少保留一个风味大类')
+  const categoryIds = new Set<string>(), descriptorIds = new Set<string>()
+  const node = (item: any, ids: Set<string>) => {
+    if (!item || typeof item.id !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(item.id) || typeof item.label !== 'string' || !item.label.trim()) throw new Error('请填写有效的风味名称')
+    if (ids.has(item.id)) throw new Error('风味编号重复，请重新添加')
+    ids.add(item.id)
+    if (item.color !== undefined && !isFlavorColor(item.color)) throw new Error('颜色格式为 # 加六位十六进制数')
+    if (item.colorMode !== undefined && !['fixed', 'inherit'].includes(item.colorMode)) throw new Error('风味颜色模式有误')
+    for (const key of ['labelEn', 'description']) if (item[key] != null && typeof item[key] !== 'string') throw new Error('风味说明格式有误')
   }
-  return dominant ? flavorColor(dominant) : undefined
+  value.forEach(category => {
+    node(category, categoryIds)
+    if (!/^#[0-9a-f]{6}$/i.test(category.color) || !Array.isArray(category.subcategories)) throw new Error('大类颜色或子类格式有误')
+    const groups = new Set<string>()
+    category.subcategories.forEach((group: FlavorSubcategory) => {
+      node(group, groups)
+      if (!Array.isArray(group.descriptors)) throw new Error('细分风味格式有误')
+      group.descriptors.forEach(item => node(item, descriptorIds))
+    })
+  })
 }

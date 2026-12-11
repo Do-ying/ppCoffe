@@ -1,10 +1,11 @@
 import { createElement, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, ScrollView, Text, View } from '@tarojs/components'
-import { useQuery } from '@tanstack/react-query'
 import Taro from '@tarojs/taro'
-import { api } from '../../services'
-import { FLAVOR_CATEGORIES, flavorColor, flavorEnglish, conflictingFlavor, type FlavorChoice, flavorCategoryLabel, flavorSubcategoryLabel, flavorNote, type FlavorCategory, type FlavorSubcategory } from '../../domain/flavor'
+import { useFlavorCatalog } from '../../store/useFlavorCatalog'
+import { flavorColor, flavorChoiceColor, flavorEnglish, conflictingFlavor, type FlavorChoice, flavorCategoryLabel, flavorSubcategoryLabel, flavorNote, type FlavorCategory, type FlavorSubcategory } from '../../domain/flavor'
 import FlavorChip from '../flavor-chip'
+import { resolveFlavorColor, tintFlavorColor, flavorTextColor } from '../../domain/flavorColor'
+import { useResolvedTheme } from '../../store/useTheme'
 import './index.scss'
 
 export type FlavorSelection = FlavorChoice
@@ -46,7 +47,7 @@ function sectorsFor(categories: FlavorCategory[], level: Level, categoryId: stri
   })
   return sectors
 }
-function wheelImage(sectors: Sector[], selectedId: string | undefined, selected: FlavorSelection[], wheelRotation: number) {
+function wheelImage(sectors: Sector[], selectedId: string | undefined, selected: FlavorSelection[], wheelRotation: number, focusedCategoryId?: string) {
   const point = (r: number, a: number) => {
     const rad = (a - 90) * Math.PI / 180
     return [400 + r * Math.cos(rad), 400 + r * Math.sin(rad)]
@@ -54,13 +55,20 @@ function wheelImage(sectors: Sector[], selectedId: string | undefined, selected:
   const shapes = sectors.map(s => {
     const { start, end, inner, outer } = s
     const large = end - start > 180 ? 1 : 0
-    const d = `M${point(outer, start)} A${outer},${outer} 0 ${large} 1 ${point(outer, end)} L${point(inner, end)} A${inner},${inner} 0 ${large} 0 ${point(inner, start)} Z`
+    const middle = (start + end) / 2
+    const d = end - start >= 359.99
+      ? `M${point(outer, start)} A${outer},${outer} 0 0 1 ${point(outer, middle)} A${outer},${outer} 0 0 1 ${point(outer, end)} L${point(inner, end)} A${inner},${inner} 0 0 0 ${point(inner, middle)} A${inner},${inner} 0 0 0 ${point(inner, start)} Z`
+      : `M${point(outer, start)} A${outer},${outer} 0 ${large} 1 ${point(outer, end)} L${point(inner, end)} A${inner},${inner} 0 ${large} 0 ${point(inner, start)} Z`
     const saved = selected.some(item => item.level === 'category' ? s.id === item.category
       : item.level === 'subcategory' ? s.id === `${item.category}/${item.subcategory}` : !!s.flavor && s.flavor.id === item.id)
     const highlighted = !!s.flavor && s.flavor.id === selectedId
-    const opacity = saved ? .80 : highlighted ? .57 : s.flavor ? .28 : s.sub ? .48 : .70
-    const outline = highlighted ? flavorColor(s.category) : 'white'
-    const bg = `<path d="${d}" fill="white"/><path d="${d}" fill="${flavorColor(s.category)}" fill-opacity="${opacity}" stroke="${outline}" stroke-width="${highlighted ? 3 : 2}"/>`
+    const groupColor = s.sub ? resolveFlavorColor(s.sub, flavorColor(s.category)) : flavorColor(s.category)
+    const baseColor = s.flavor ? resolveFlavorColor(s.flavor, groupColor) : groupColor
+    const fill = tintFlavorColor(baseColor, s.flavor ? .91 : s.sub ? .93 : 1)
+    const ink = flavorTextColor(fill)
+    const outline = highlighted || saved ? ink : '#FFFFFF'
+    const lineWidth = highlighted || saved ? 4 : 1.6
+    const bg = `<path d="${d}" fill="${fill}" stroke="${outline}" stroke-width="${lineWidth}"/>`
     const angle = (start + end) / 2
     const r = (inner + outer) / 2
     const [x, y] = point(r, angle)
@@ -70,7 +78,9 @@ function wheelImage(sectors: Sector[], selectedId: string | undefined, selected:
     const width = radial ? outer - inner - 7 : arc - 8
     const chars = Math.max(1, Math.floor(width / s.size))
     const lines = label.match(new RegExp(`.{1,${chars}}`, 'gu')) ?? [label]
-    const showText = !(radial && lines.length * s.size > arc + 1)
+    // Adjacent branches keep their colors and inner-ring names while a category is focused.
+    const showText = (!focusedCategoryId || s.category.id === focusedCategoryId || !s.sub)
+      && !(radial && lines.length * s.size > arc + 1)
     if (!showText && process.env.TARO_ENV !== 'h5') return bg
     const rotation = (((angle + wheelRotation + (radial ? -90 : 0)) % 180 + 270) % 180) - 90 - wheelRotation
     const englishSize = Math.max(18, s.size * .66)
@@ -83,15 +93,14 @@ function wheelImage(sectors: Sector[], selectedId: string | undefined, selected:
     const englishWidth = Math.max(20, Math.min(width, s.labelEn.length * englishSize * .47))
     const chineseLines = lines.map((line, index) => ({ text: line, y: chineseTop + (index - (lines.length - 1) / 2) * s.size }))
     if (process.env.TARO_ENV === 'h5') return createElement('g', { key: s.id, 'data-flavor-id': s.id, 'data-selected': String(saved), 'data-preview': String(highlighted) },
-      createElement('path', { d, fill: '#fff' }),
-      createElement('path', { d, fill: flavorColor(s.category), fillOpacity: opacity, stroke: outline, strokeWidth: highlighted ? 3 : 2 }),
-      showText && createElement('text', { textAnchor: 'middle', dominantBaseline: 'central', transform: `rotate(${rotation} ${x} ${y})`, fontSize: s.size, fontWeight: s.sub ? 450 : 550, fill: '#302d2b' },
+      createElement('path', { d, fill, stroke: outline, strokeWidth: lineWidth }),
+      showText && createElement('text', { textAnchor: 'middle', dominantBaseline: 'central', transform: `rotate(${rotation} ${x} ${y})`, fontSize: s.size, fontWeight: s.sub ? 450 : 550, fill: ink },
         chineseLines.map((line, index) => createElement('tspan', { key: index, x, y: line.y }, line.text)),
         showEnglish && createElement('tspan', { x, y: englishY, fontSize: englishSize, fontWeight: 400, fontFamily: 'Times New Roman, Times, serif', textLength: englishWidth, lengthAdjust: 'spacingAndGlyphs' }, s.labelEn)))
     const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     const text = chineseLines.map(line => `<tspan x="${x}" y="${line.y}">${escape(line.text)}</tspan>`).join('')
     const english = showEnglish ? `<tspan x="${x}" y="${englishY}" font-family="Times New Roman, Times, serif" font-size="${englishSize}" font-weight="400" textLength="${englishWidth}" lengthAdjust="spacingAndGlyphs">${escape(s.labelEn)}</tspan>` : ''
-    return `${bg}<text text-anchor="middle" dominant-baseline="central" transform="rotate(${rotation} ${x} ${y})" font-size="${s.size}" font-weight="500" fill="#302d2b">${text}${english}</text>`
+    return `${bg}<text text-anchor="middle" dominant-baseline="central" transform="rotate(${rotation} ${x} ${y})" font-size="${s.size}" font-weight="500" fill="${ink}">${text}${english}</text>`
   })
   if (process.env.TARO_ENV === 'h5') return createElement('svg', { viewBox: '0 0 800 800', width: '100%', height: '100%', 'aria-hidden': true, style: { fontFamily: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif' } }, shapes)
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800"><g font-family="sans-serif">${shapes.join('')}</g></svg>`)}`
@@ -101,13 +110,19 @@ export default function FlavorPicker({ selected, onToggle }: {
   selected: FlavorSelection[]
   onToggle: (item: FlavorSelection) => void
 }) {
-  const catalog = useQuery({ queryKey: ['flavor-wheel'], queryFn: api.flavorWheel })
-  const categories = catalog.data?.categories?.length ? catalog.data.categories : FLAVOR_CATEGORIES
+  const { theme } = useResolvedTheme()
+  const surface = theme === 'dark' ? '#202124' : '#FFFFFF'
+  const paint = (color: string, amount = .14) => {
+    const backgroundColor = tintFlavorColor(color, amount, surface)
+    return { backgroundColor, color: flavorTextColor(backgroundColor) }
+  }
+  const catalog = useFlavorCatalog()
+  const { categories } = catalog
   const [level, setLevel] = useState<Level>('overview')
   const [categoryId, setCategoryId] = useState('')
   const [subcategoryId, setSubcategoryId] = useState('')
   const category = categories.find(item => item.id === categoryId) ?? categories[0]
-  const sub = category.subcategories.find(item => item.id === subcategoryId) ?? category.subcategories[0]
+  const sub: FlavorSubcategory = category.subcategories.find(item => item.id === subcategoryId) ?? category.subcategories[0] ?? { id: '', label: '', descriptors: [] }
   const [candidate, setCandidate] = useState<Flavor>()
   const [detail, setDetail] = useState(false)
   const [rotation, setRotation] = useState(0)
@@ -121,17 +136,19 @@ export default function FlavorPicker({ selected, onToggle }: {
   const restorePosition = useRef(false)
   const positionKey = level === 'overview' ? 'overview' : `${level}/${category.id}${level === 'subcategory' ? '/' + sub.id : ''}`
   const focused = level !== 'overview'
+  const terminal = level === 'category' ? !category.subcategories.length : level === 'subcategory' && !sub.descriptors.length
   const suppressClick = useRef(false)
   const lastCardTap = useRef<{ id: string; at: number }>()
   const gesture = useRef<{ x: number; y: number; cx: number; cy: number; previous: number; turn: number; moved: boolean }>()
-  const wheel = useMemo(() => wheelImage(sectors, candidate?.id, selected, rotation), [sectors, candidate?.id, selected, rotation])
+  const wheel = useMemo(() => wheelImage(sectors, candidate?.id, selected, rotation, focused ? category.id : undefined), [sectors, candidate?.id, selected, rotation, focused, category.id])
   const selectedIds = new Set(selected.map(item => item.id))
   const broadChoice: FlavorChoice = level === 'category'
     ? { id: `category:${category.id}`, label: flavorCategoryLabel(category), category: category.id, level: 'category' }
     : { id: `subcategory:${category.id}/${sub.id}`, label: flavorSubcategoryLabel(sub), category: category.id, subcategory: sub.id, level: 'subcategory' }
   const broadConflict = conflictingFlavor(broadChoice, selected, categories)
   const candidateConflict = candidate ? conflictingFlavor({ ...candidate, category: category.id, subcategory: sub.id }, selected, categories) : undefined
-  const tint = { backgroundColor: `${flavorColor(category)}20` }
+  const broadColor = flavorChoiceColor(broadChoice, categories)
+  const tint = paint(broadColor)
   const heading = flavorCategoryLabel(category)
   const subheading = flavorSubcategoryLabel(sub)
 
@@ -177,6 +194,16 @@ export default function FlavorPicker({ selected, onToggle }: {
     return stopAnimation
   }, [categories, level, category.id, sub.id])
 
+  useEffect(() => {
+    if (level !== 'overview' && !categories.some(item => item.id === categoryId)) setLevel('overview')
+    else if (level === 'subcategory' && !category.subcategories.some(item => item.id === subcategoryId)) setLevel('category')
+    if (candidate) {
+      const current = sub.descriptors.find(item => item.id === candidate.id)
+      if (!current) { setCandidate(undefined); setDetail(false) }
+      else if (current !== candidate) setCandidate(current)
+    }
+  }, [categories, categoryId, subcategoryId, category.id, sub.id, candidate, level])
+
   useEffect(() => () => stopAnimation(), [])
 
   const remember = () => { remembered.current[positionKey] = rotationRef.current }
@@ -188,7 +215,7 @@ export default function FlavorPicker({ selected, onToggle }: {
       if (sector) animateWheel(geometry.current, -(sector.start + sector.end) / 2)
     }
     setCategoryId(cat.id)
-    setSubcategoryId(cat.subcategories[0].id)
+    setSubcategoryId(cat.subcategories[0]?.id ?? '')
     setLevel('category')
     setCandidate(undefined)
     setDetail(false)
@@ -226,17 +253,26 @@ export default function FlavorPicker({ selected, onToggle }: {
     const conflict = conflictingFlavor(choice, selected, categories)
     if (conflict) { void Taro.showToast({ title: `请先移除「${conflict.label}」`, icon: 'none' }); return }
     setCandidate(item)
-    if (!selectedIds.has(item.id)) onToggle(choice)
+    if (!selectedIds.has(item.id)) onToggle({ ...choice, color: flavorChoiceColor(choice, categories) })
     setDetail(true)
     lastCardTap.current = undefined
   }
   const addBroad = () => {
+    lastCardTap.current = undefined
     if (broadConflict || selectedIds.has(broadChoice.id)) return
     setCandidate(undefined)
     setDetail(false)
     const sector = geometry.current.find(item => item.id === (broadChoice.level === 'category' ? broadChoice.category : `${broadChoice.category}/${broadChoice.subcategory}`))
     if (sector) animateWheel(geometry.current, -(sector.start + sector.end) / 2)
-    onToggle(broadChoice)
+    onToggle({ ...broadChoice, color: broadColor })
+  }
+  const tapBroad = () => {
+    const now = Date.now()
+    if (lastCardTap.current?.id === broadChoice.id && now - lastCardTap.current.at < 380) {
+      addBroad()
+      return
+    }
+    lastCardTap.current = { id: broadChoice.id, at: now }
   }
   const tapCard = (item: Flavor) => {
     const now = Date.now()
@@ -280,7 +316,9 @@ export default function FlavorPicker({ selected, onToggle }: {
       openCategory(categories[(index + (turn < 0 ? 1 : -1) + categories.length) % categories.length])
     }
     else if (level === 'subcategory') {
-      const group = geometry.current.filter(s => s.category.id === category.id && s.sub && !s.flavor).reduce((a, b) =>
+      const groups = geometry.current.filter(s => s.category.id === category.id && s.sub && !s.flavor)
+      if (!groups.length) { openCategory(category); return }
+      const group = groups.reduce((a, b) =>
         Math.abs(angleDelta((a.start + a.end) / 2 - atTop)) < Math.abs(angleDelta((b.start + b.end) / 2 - atTop)) ? a : b)
       if (group.sub?.id !== sub.id) openSub(group.sub!)
       else animateWheel(geometry.current, -(group.start + group.end) / 2)
@@ -289,10 +327,11 @@ export default function FlavorPicker({ selected, onToggle }: {
 
   return (
     <View className="flavor-picker">
-      {focused && <View className="flavor-picker__navigation">
-        <Button className="flavor-picker__back" onClick={back}><View className="flavor-picker__arrow" />{detail ? subheading : level === 'subcategory' ? heading : '上一级'}</Button>
-        <Button className="flavor-picker__back" onClick={() => { remember(); restorePosition.current = true; setLevel('overview'); setDetail(false); setCandidate(undefined) }}>全图</Button>
-      </View>}
+      <View className="flavor-picker__navigation">
+        {focused ? <Button className="flavor-picker__back flavor-picker__nav-leading" onClick={back}><View className="flavor-picker__arrow" />{detail ? subheading : level === 'subcategory' ? heading : '上一级'}</Button> : <View className="flavor-picker__nav-leading" />}
+        <Button className="flavor-picker__back" onClick={() => void Taro.navigateTo({ url: '/pages/settings/flavors/index' })}>管理风味</Button>
+        {focused && <Button className="flavor-picker__back" onClick={() => { remember(); restorePosition.current = true; setLevel('overview'); setDetail(false); setCandidate(undefined) }}>全图</Button>}
+      </View>
       <View className={`flavor-picker__viewport${focused ? ' flavor-picker__viewport--fan' : ''}`}>
         <Button id={wheelId} className="flavor-picker__wheel" aria-label="风味轮盘，沿圆周拖动旋转，松手切换分类"
           onTouchStart={event => {
@@ -340,9 +379,9 @@ export default function FlavorPicker({ selected, onToggle }: {
       {catalog.isError && <Button className="flavor-picker__retry" onClick={() => void catalog.refetch()}>资料加载失败，点击重试 · 正在使用内置风味库</Button>}
       {!detail && level === 'overview' && <>
         <View className="flavor-picker__categories">
-          {categories.map(cat => <Button key={cat.id} className="flavor-picker__category" style={{ backgroundColor: `${flavorColor(cat)}20` }} onClick={() => openCategory(cat)}>
+          {categories.map(cat => <Button key={cat.id} className="flavor-picker__category" style={paint(flavorColor(cat), .17)} onClick={() => openCategory(cat)}>
             <Text className="flavor-picker__card-title">{flavorCategoryLabel(cat)}</Text>
-            <Text className="flavor-picker__card-description">{cat.subcategories.map(flavorSubcategoryLabel).join(' · ')}</Text>
+            <Text className="flavor-picker__card-description">{cat.subcategories.map(flavorSubcategoryLabel).join(' · ') || cat.description || '无细分，可直接记录'}</Text>
           </Button>)}
         </View>
         <Text className="flavor-picker__credit">风味分类参考 SCA / WCR · 2016</Text>
@@ -358,21 +397,22 @@ export default function FlavorPicker({ selected, onToggle }: {
           <Button className="flavor-picker__crumb" data-level="descriptor" ariaLabel={`聚焦${candidate.label}风味`} onClick={() => { chooseFlavor(candidate); setDetail(true) }}>{candidate.label}</Button>
         </>}
       </View>}
-      {focused && !detail && <View className={`flavor-picker__broad${selectedIds.has(broadChoice.id) ? ' flavor-picker__broad--selected' : ''}`} style={selectedIds.has(broadChoice.id) ? { ...tint, borderColor: `${flavorColor(category)}55` } : {}}>
-        <View className="flavor-picker__broad-copy"><Text className="flavor-picker__broad-label">记录大致风味</Text><Text className="flavor-picker__broad-name">{broadChoice.label}</Text><Text className="flavor-picker__broad-english">{flavorEnglish(level === 'category' ? category : sub)}</Text></View>
-        <Button className="flavor-picker__broad-add" disabled={!!broadConflict || selectedIds.has(broadChoice.id)} onClick={addBroad}>
+      {focused && !detail && <View className={`flavor-picker__broad${selectedIds.has(broadChoice.id) ? ' flavor-picker__broad--selected' : ''}`} style={{ ...tint, borderColor: tintFlavorColor(broadColor, selectedIds.has(broadChoice.id) ? .65 : .4, surface) }} onClick={tapBroad}>
+        <View className="flavor-picker__broad-copy"><Text className="flavor-picker__broad-label">{terminal ? '记录风味' : '记录大致风味'}</Text><Text className="flavor-picker__broad-name">{broadChoice.label}</Text><Text className="flavor-picker__broad-english">{flavorEnglish(level === 'category' ? category : sub)}</Text></View>
+        <Button className="flavor-picker__broad-add" disabled={!!broadConflict || selectedIds.has(broadChoice.id)} onClick={event => { event.stopPropagation(); addBroad() }}>
           {selectedIds.has(broadChoice.id) ? <><View className="flavor-picker__broad-check" /><Text>已选中</Text></> : '添加风味'}
         </Button>
         {broadConflict && <Text className="flavor-picker__conflict">先移除「{broadConflict.label}」，再添加这个大致风味。</Text>}
       </View>}
       {!detail && level === 'category' && <View className="flavor-picker__groups">
-        {category.subcategories.map(group => <Button key={group.id} className="flavor-picker__group" onClick={() => openSub(group)}>
+        {category.subcategories.map(group => <Button key={group.id} className="flavor-picker__group" style={paint(resolveFlavorColor(group, flavorColor(category)), .12)} onClick={() => openSub(group)}>
           <Text className="flavor-picker__card-title">{flavorSubcategoryLabel(group)}</Text>
-          <Text className="flavor-picker__card-description">{group.descriptors.map(item => item.label).join(' · ')}</Text>
+          <Text className="flavor-picker__card-description">{group.descriptors.map(item => item.label).join(' · ') || group.description || '无细分，可直接记录'}</Text>
           <View className="flavor-picker__chevron" />
         </Button>)}
       </View>}
-      {level === 'subcategory' && (detail && candidate ? <View className="flavor-picker__detail" style={tint}>
+      {focused && terminal && <View className="flavor-picker__leaf-hint"><Text>{(level === 'category' ? category.description : sub.description) || '此分类没有下级风味，可直接添加当前风味。'}</Text><Text>单击上方「添加风味」，或双击风味卡片添加。</Text></View>}
+      {level === 'subcategory' && sub.descriptors.length > 0 && (detail && candidate ? <View className="flavor-picker__detail" style={paint(flavorChoiceColor({ ...candidate, category: category.id, subcategory: sub.id }, categories), .2)}>
         <View className="flavor-picker__detail-head"><Text className="flavor-picker__detail-title">{candidate.label}</Text><Text className="flavor-picker__added">{selectedIds.has(candidate.id) ? '已添加' : '已移除'}</Text></View>
         {flavorNote(candidate).labelEn && <Text className="flavor-picker__english">{flavorNote(candidate).labelEn}</Text>}
         <Text className="flavor-picker__card-description">{flavorNote(candidate).description}</Text>
@@ -380,7 +420,7 @@ export default function FlavorPicker({ selected, onToggle }: {
         <View className="flavor-picker__cards">
           {sub.descriptors.map(item => <Button key={item.id} id={`${wheelId}-card-${item.id}`} aria-pressed={candidate?.id === item.id}
             className={`flavor-picker__card${candidate?.id === item.id ? ' flavor-picker__card--selected' : ''}`}
-            style={{ ...tint, borderColor: candidate?.id === item.id ? flavorColor(category) : 'transparent' }}
+            style={{ ...paint(flavorChoiceColor({ ...item, category: category.id, subcategory: sub.id }, categories), candidate?.id === item.id ? .28 : .13), borderColor: candidate?.id === item.id ? flavorChoiceColor({ ...item, category: category.id, subcategory: sub.id }, categories) : 'transparent' }}
             onClick={() => tapCard(item)}>
             <Text className="flavor-picker__card-title">{item.label}</Text>
             {candidate?.id === item.id && <View className="flavor-picker__check" />}

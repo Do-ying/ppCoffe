@@ -1,4 +1,4 @@
-import { FLAVOR_CATEGORIES } from '../domain/flavor'
+import { FLAVOR_CATEGORIES, upgradeFlavorColors } from '../domain/flavor'
 import { createCoffeeHandler, type CoffeeData } from '../mock/db'
 import type { RequestOptions, Transport } from './http'
 
@@ -30,7 +30,23 @@ function openDatabase() {
     }
     opening.onsuccess = () => {
       opening.result.onversionchange = () => { opening.result.close(); connection = undefined }
-      resolve(opening.result)
+      const db = opening.result
+      const tx = db.transaction(['records', 'flavorCategories'], 'readwrite')
+      const flavors = tx.objectStore('flavorCategories'), records = tx.objectStore('records')
+      const storedFlavors = flavors.getAll(), stored = records.get('snapshot')
+      stored.onsuccess = () => {
+        const snapshot: CoffeeData = stored.result ?? empty()
+        const previous = snapshot.flavorCategories?.length ? snapshot.flavorCategories : storedFlavors.result?.length ? storedFlavors.result : FLAVOR_CATEGORIES
+        const categories = upgradeFlavorColors(previous)
+        if (!snapshot.flavorCategories || JSON.stringify(categories) !== JSON.stringify(snapshot.flavorCategories)) {
+          snapshot.flavorCategories = categories
+          records.put(snapshot, 'snapshot')
+          flavors.clear()
+          categories.forEach(category => flavors.put(category))
+        }
+      }
+      tx.oncomplete = () => resolve(db)
+      tx.onabort = () => { db.close(); reject(tx.error ?? new Error('无法更新风味颜色')) }
     }
     opening.onerror = () => reject(opening.error)
     opening.onblocked = () => reject(new Error('请关闭其他 ppCoffe 页面后重试'))
@@ -90,14 +106,21 @@ export const browserTransport: Transport = {
       stored.onsuccess = () => {
         try {
           const snapshot: CoffeeData = stored.result ?? empty()
-          snapshot.flavorCategories = flavors.result ?? FLAVOR_CATEGORIES
+          snapshot.flavorCategories ??= flavors.result ?? FLAVOR_CATEGORIES
           const data = upload && blob ? { ...upload, dataUri: filePrefix + upload.filename, sizeBytes: blob.size }
             : mapUrls(options.data, url => keys.has(url) ? filePrefix + keys.get(url) : url)
           const response = createCoffeeHandler(snapshot, nextId)
             .request<T>({ ...options, data })
           if (upload && blob) photos.put({ key: upload.filename, blob })
           if (removed) photos.delete(removed)
-          if (write) records.put(snapshot, 'snapshot')
+          if (write) {
+            records.put(snapshot, 'snapshot')
+            if (options.url === '/flavor-wheel') {
+              const store = tx.objectStore('flavorCategories')
+              store.clear()
+              snapshot.flavorCategories?.forEach(category => store.put(category))
+            }
+          }
 
           const photoKeys = new Set<string>()
           mapUrls(response, url => {
@@ -132,13 +155,21 @@ export function readBrowserData() {
   return transaction<{ data: CoffeeData; photos: Photo[] }>(false, (tx, done) => {
     const records = tx.objectStore('records').get('snapshot')
     const photos = tx.objectStore('photos').getAll()
-    photos.onsuccess = () => done({ data: records.result ?? empty(), photos: photos.result })
+    const flavors = tx.objectStore('flavorCategories').getAll()
+    flavors.onsuccess = () => {
+      const data: CoffeeData = records.result ?? empty()
+      data.flavorCategories ??= flavors.result
+      done({ data, photos: photos.result })
+    }
   })
 }
 
 export async function replaceBrowserData(data: CoffeeData, photos: Photo[]) {
   await transaction<void>(true, (tx, done) => {
     tx.objectStore('records').put(data, 'snapshot')
+    const flavors = tx.objectStore('flavorCategories')
+    flavors.clear()
+    ;(data.flavorCategories ?? FLAVOR_CATEGORIES).forEach(category => flavors.put(category))
     const store = tx.objectStore('photos')
     store.clear()
     photos.forEach(photo => store.put(photo))

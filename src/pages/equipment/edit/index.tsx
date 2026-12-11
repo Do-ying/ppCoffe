@@ -26,7 +26,7 @@ export default function EquipmentEditPage() {
   const { data: list } = useQuery({ queryKey: ['equipment'], queryFn: api.listEquipment })
   const existing = id ? list?.items.find(item => item.id === id) : undefined
 
-  const [type, setType] = useState<Equipment['type']>('grinder')
+  const [type, setType] = useState<Equipment['type']>(() => EQUIPMENT_TYPES.includes(router.params.type as Equipment['type']) ? router.params.type as Equipment['type'] : 'grinder')
   const [name, setName] = useState('')
   const [brand, setBrand] = useState('')
   const [model, setModel] = useState('')

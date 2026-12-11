@@ -1,6 +1,13 @@
 @import './styles/themes.scss';
 @import './styles/tokens.scss';
 
+/* Taro 将原生选择面板挂到 body，主题从根节点继承。 */
+:root[data-theme] .weui-picker { background: var(--surface); color: var(--text); font-family: var(--font-sans); padding-bottom: env(safe-area-inset-bottom); }
+:root[data-theme] .weui-picker__action { color: var(--text-dim); font-family: var(--font-sans); }
+:root[data-theme] .weui-picker__action:last-child { color: var(--signal); font-weight: 600; }
+:root[data-theme] .weui-picker__item { color: var(--text); }
+:root[data-theme] .weui-picker__mask { background: linear-gradient(180deg, var(--surface), transparent 40%, transparent 60%, var(--surface)); }
+
 page,
 body {
   background: var(--bg);

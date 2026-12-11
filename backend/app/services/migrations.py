@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from sqlalchemy import inspect, text
+from sqlalchemy import Integer, inspect, text
 
 from ..extensions import db
 
@@ -34,8 +34,25 @@ _ADDED_COLUMNS: Dict[str, List[tuple]] = {
     "brews": [("stock_tracked", "BOOLEAN", "计入成品豆库存")],
     "roasts": [
         ("roast_level", "VARCHAR(32)", "每炉烘焙度"),
+        ("peak_window", "JSON", "本炉独立赏味期"),
+        ("development_seconds", "INTEGER", "发展时长，秒"),
     ],
 }
+
+
+def _upgrade_gram_columns() -> List[str]:
+    # SQLite 的旧 INTEGER 列也能保存小数；MySQL 需显式扩为双精度。
+    changed: List[str] = []
+    if db.engine.dialect.name != "mysql":
+        return changed
+    for table, names in {"beans": ("weight_grams", "remaining_grams"), "roasts": ("green_grams", "out_grams")}.items():
+        for column in inspect(db.engine).get_columns(table):
+            if column["name"] in names and isinstance(column["type"], Integer):
+                name = column["name"]
+                db.session.execute(text(f"ALTER TABLE `{table}` MODIFY COLUMN `{name}` DOUBLE NOT NULL DEFAULT 0"))
+                changed.append(f"{table}.{name}")
+    db.session.commit()
+    return changed
 
 
 def _existing_columns(table: str) -> set:
@@ -93,18 +110,26 @@ def run_migrations() -> Dict[str, Any]:
             else:
                 skipped.append(f"{table}.{column}")
 
-    from ..domain.flavor import load_flavor_wheel
+    changed = _upgrade_gram_columns()
+
+    from ..domain.flavor import load_flavor_wheel, upgrade_flavor_colors
     from ..models import FlavorCategory
 
     if not db.session.query(FlavorCategory).first():
         for position, category in enumerate(load_flavor_wheel()["categories"]):
             db.session.add(FlavorCategory(id=category["id"], position=position, payload=category))
         db.session.commit()
+    rows = db.session.query(FlavorCategory).order_by(FlavorCategory.position).all()
+    for row, category in zip(rows, upgrade_flavor_colors([row.payload for row in rows])):
+        if row.payload != category:
+            row.payload = category
+    db.session.commit()
 
     return {
         "addedColumns": added,
         "skippedColumns": skipped,
         "createdTables": created_tables,
+        "changedColumns": changed,
     }
 
 
@@ -123,7 +148,9 @@ def migrate() -> None:
         print(f"   新增列：{', '.join(summary['addedColumns'])}")
     if summary["skippedColumns"]:
         print(f"   已存在（跳过）：{', '.join(summary['skippedColumns'])}")
-    if not (summary["createdTables"] or summary["addedColumns"]):
+    if summary["changedColumns"]:
+        print(f"   克重精度已更新：{', '.join(summary['changedColumns'])}")
+    if not (summary["createdTables"] or summary["addedColumns"] or summary["changedColumns"]):
         print("   数据库已是最新，无需变更")
     print()
     print("ℹ️  旧豆子的类型保持为空，前端会显示「待确认类型」；")

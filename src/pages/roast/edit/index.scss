@@ -5,3 +5,19 @@
   margin-top: 8rpx;
   font-size: var(--fs-sm);
 }
+.roast-edit .form__row { gap: 16rpx; padding-block: 12rpx; }
+.roast-edit .form__label { width: 128rpx; flex-shrink: 0; }
+.roast-edit__roaster { display: block; }
+.roast-edit__roaster .choice-grid { margin-top: 16rpx; }
+.roast-edit__equipment-link { display: flex; align-items: center; min-height: 44PX; width: auto; margin: 12rpx 0 0; padding: 0; background: transparent; color: var(--signal); font-size: var(--fs-sm); }
+.roast-edit__equipment-link::after { border: 0; }
+.roast-edit__event { padding-top: 16rpx; border-top: 1px solid var(--line); }
+.roast-edit__event-title { display: block; color: var(--text); font-size: var(--fs-md); font-weight: 550; }
+.roast-edit__event-heading { display: flex; align-items: center; justify-content: space-between; min-height: 44PX; gap: var(--sp-2); }
+.roast-edit__development { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.roast-edit__development > :first-child { flex: 1; min-width: 130PX; }
+.roast-edit__development > .param__hint { width: 100%; }
+.roast-edit__development-value { color: var(--signal); font-size: var(--fs-title); font-variant-numeric: tabular-nums; }
+.roast-edit__date-row { flex-wrap: wrap; }
+.roast-edit__datetime { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12rpx; width: 100%; }
+.roast-edit__date-value { display: flex; justify-content: space-between; align-items: center; gap: 12rpx; min-height: 44PX; padding: 0 18rpx; border: 1px solid var(--line); border-radius: 14rpx; background: var(--surface-2); color: var(--text); font-size: var(--fs-md); }

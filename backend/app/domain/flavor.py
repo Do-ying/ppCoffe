@@ -110,3 +110,50 @@ def descriptors_for_categories(categories: List[str]) -> List[Dict[str, str]]:
                     }
                 )
     return out
+
+
+def upgrade_flavor_colors(categories: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """仅升级旧默认色；固定颜色和用户的分类结构保持不变。"""
+    palette = json.loads((_SEED_DIR / "flavor_palette.json").read_text(encoding="utf-8"))
+
+    def recommend(node, parent):
+        for name in (node.get("label", ""), node.get("labelEn", "")):
+            key = " ".join(name.strip().lower().split())
+            if key in palette["names"]:
+                return palette["names"][key]
+        for level in ("leaf", "group", "category"):
+            if node["id"] in palette[level]:
+                return palette[level][node["id"]]
+        hashed = 0
+        for char in node["id"]:
+            hashed = (hashed * 31 + ord(char)) & 0xffffffff
+        amount = .88 + (hashed % 7) / 100
+        background = 255 if hashed % 2 else 0
+        rgb = [int(parent[index:index + 2], 16) for index in (1, 3, 5)]
+        return "#" + "".join(f"{js_round((background / 255 + (value / 255 - background / 255) * amount) * 255):02X}" for value in rgb)
+
+    def fixed(node, parent=None):
+        result = dict(node)
+        if result.get("colorMode") == "inherit" and parent:
+            result.pop("color", None)
+        else:
+            result["color"] = result.get("color") or recommend(result, parent or "#8B8390")
+            result["colorMode"] = "fixed"
+        return result
+
+    result = []
+    for category in categories:
+        original = dict(category)
+        legacy = palette["legacy"].get(category["id"], [])
+        if not category.get("colorMode") and category.get("color", "").lower() in [color.lower() for color in legacy]:
+            original["color"] = palette["category"][category["id"]]
+        cat = fixed(original)
+        groups = []
+        for group in category["subcategories"]:
+            sub = fixed(group, cat["color"])
+            parent = sub.get("color") or cat["color"]
+            sub["descriptors"] = [fixed(note, parent) for note in group["descriptors"]]
+            groups.append(sub)
+        cat["subcategories"] = groups
+        result.append(cat)
+    return result

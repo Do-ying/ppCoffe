@@ -1,18 +1,21 @@
 import ActionBar from '../../../components/action-bar'
 import { useEffect, useMemo, useState } from 'react'
-import { View, Text, Input, Picker } from '@tarojs/components'
+import { Button, View, Text, Input, Picker, Switch } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../services'
-import { ROAST_LEVEL_OPTIONS } from '../../../domain/types'
-import type { RoastBatchPayload, RoastEvent } from '../../../domain/types'
-import { computeRoastMetrics, generateRoastCurve } from '../../../domain/curve/roast'
+import { ROAST_EVENT_LABELS, ROAST_LEVEL_OPTIONS } from '../../../domain/types'
+import type { RoastBatch, RoastBatchPayload, RoastEvent } from '../../../domain/types'
+import { computeRoastMetrics, developmentSeconds, generateRoastCurve } from '../../../domain/curve/roast'
 import { useResolvedTheme } from '../../../store/useTheme'
 import { useRoasting } from '../../../store/useRoasting'
 import BackBar from '../../../components/back-bar'
 import ChoiceGrid from '../../../components/choice-grid'
+import { NumberControl, DurationControl } from '../../../components/parameter-control'
 
 import './index.scss'
+
+type OptionalEventType = 'dryEnd' | 'firstCrack' | 'firstCrackDense' | 'secondCrack'
 
 const pad = (value: number) => String(value).padStart(2, '0')
 
@@ -75,11 +78,37 @@ export default function RoastEditPage() {
   const [fcTime, setFcTime] = useState('5:48')
   const [fcTemp, setFcTemp] = useState('201')
   const [dropTemp, setDropTemp] = useState('216')
+  const [editEvents, setEditEvents] = useState(!roastId || router.params.events === '1')
+  const [enabledEvents, setEnabledEvents] = useState<Record<OptionalEventType, boolean>>({ dryEnd: true, firstCrack: true, firstCrackDense: false, secondCrack: false })
+  const [denseTime, setDenseTime] = useState('0:00')
+  const [denseTemp, setDenseTemp] = useState('0')
+  const [secondTime, setSecondTime] = useState('0:00')
+  const [secondTemp, setSecondTemp] = useState('0')
+  const [manualDevelopment, setManualDevelopment] = useState('0:00')
   /** 每炉的烘焙度（生豆分多炉时各炉独立） */
   const [roastLevel, setRoastLevel] = useState<
     NonNullable<RoastBatchPayload['roastLevel']>
   >('light')
   const [loaded, setLoaded] = useState(false)
+  const fillEventFields = (record: RoastBatch) => {
+    const date = new Date(record.roastDate)
+    setRoastDay(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`)
+    setRoastTime(`${pad(date.getHours())}:${pad(date.getMinutes())}`)
+    setTotalTime(toMMSS(record.totalSeconds))
+    const event = (type: RoastEvent['type']) => record.events.find(item => item.type === type)
+    setChargeTemp(String(event('charge')?.temperature ?? 0))
+    setDropTemp(String(event('drop')?.temperature ?? 0))
+    setDryEndTime(toMMSS(event('dryEnd')?.atSecond ?? 0))
+    setDryEndTemp(String(event('dryEnd')?.temperature ?? 0))
+    setFcTime(toMMSS(event('firstCrack')?.atSecond ?? 0))
+    setFcTemp(String(event('firstCrack')?.temperature ?? 0))
+    setDenseTime(toMMSS(event('firstCrackDense')?.atSecond ?? 0))
+    setDenseTemp(String(event('firstCrackDense')?.temperature ?? 0))
+    setSecondTime(toMMSS(event('secondCrack')?.atSecond ?? 0))
+    setSecondTemp(String(event('secondCrack')?.temperature ?? 0))
+    setEnabledEvents({ dryEnd: !!event('dryEnd'), firstCrack: !!event('firstCrack'), firstCrackDense: !!event('firstCrackDense'), secondCrack: !!event('secondCrack') })
+    setManualDevelopment(toMMSS(developmentSeconds(record.events, record.developmentSeconds) ?? 0))
+  }
   useEffect(() => {
     if (!existing || loaded) return
     setBeanId(existing.beanId)
@@ -88,6 +117,7 @@ export default function RoastEditPage() {
     setGreenGrams(String(existing.greenGrams))
     setOutGrams(String(existing.outGrams))
     if (existing.roastLevel) setRoastLevel(existing.roastLevel)
+    fillEventFields(existing)
     setLoaded(true)
   }, [existing, loaded])
 
@@ -102,6 +132,15 @@ export default function RoastEditPage() {
     [equipmentList]
   )
 
+  const optionalEvents: { type: OptionalEventType; time: string; setTime: (value: string) => void; temperature: string; setTemperature: (value: string) => void }[] = [
+    { type: 'dryEnd', time: dryEndTime, setTime: setDryEndTime, temperature: dryEndTemp, setTemperature: setDryEndTemp },
+    { type: 'firstCrack', time: fcTime, setTime: setFcTime, temperature: fcTemp, setTemperature: setFcTemp },
+    { type: 'firstCrackDense', time: denseTime, setTime: setDenseTime, temperature: denseTemp, setTemperature: setDenseTemp },
+    { type: 'secondCrack', time: secondTime, setTime: setSecondTime, temperature: secondTemp, setTemperature: setSecondTemp }
+  ]
+  const previewDevelopment = enabledEvents.firstCrack && parseTime(fcTime) > 0
+    ? Math.max(0, parseTime(totalTime) - parseTime(fcTime)) : parseTime(manualDevelopment)
+
   const save = async () => {
     if (saving || !roastingEnabled) return
     const bean = greenBeans.find(item => item.id === beanId)
@@ -111,30 +150,47 @@ export default function RoastEditPage() {
     }
     const total = parseTime(totalTime)
     const timestamp = new Date(`${roastDay}T${roastTime}:00`)
-    if (!batchNo.trim() || (!existing &&
+    if (!batchNo.trim() || (editEvents &&
       (!Number.isInteger(total) || total <= 0 || !Number.isFinite(timestamp.getTime())))) {
       Taro.showToast({ title: '请填写炉号、下豆时间和有效总时长', icon: 'none' })
       return
     }
-    const events: RoastEvent[] = [
-      { type: 'charge', atSecond: 0, temperature: Number(chargeTemp) || 200 },
-      {
-        type: 'dryEnd',
-        atSecond: parseTime(dryEndTime),
-        temperature: Number(dryEndTemp) || 155
-      },
-      { type: 'firstCrack', atSecond: parseTime(fcTime), temperature: Number(fcTemp) || 200 },
-      { type: 'drop', atSecond: total, temperature: Number(dropTemp) || 215 }
-    ]
+    const marked = optionalEvents.filter(event => enabledEvents[event.type]).map(event => ({
+      type: event.type, atSecond: parseTime(event.time), temperature: Number(event.temperature)
+    }))
+    if (editEvents) {
+      let previous = 0
+      for (const event of marked) {
+        if (!Number.isInteger(event.atSecond) || event.atSecond <= previous || event.atSecond >= total || !Number.isFinite(event.temperature) || event.temperature <= 0) {
+          void Taro.showToast({ title: `${ROAST_EVENT_LABELS[event.type]}须填写有效时间和温度，节点按先后顺序记录`, icon: 'none' })
+          return
+        }
+        previous = event.atSecond
+      }
+      if (!Number.isInteger(previewDevelopment) || previewDevelopment <= 0 || previewDevelopment > total) {
+        void Taro.showToast({ title: '请填写有效的发展时长，不得超过总时长', icon: 'none' })
+        return
+      }
+      if (!Number.isFinite(Number(dropTemp)) || Number(dropTemp) <= 0) {
+        void Taro.showToast({ title: '请填写下豆温度', icon: 'none' })
+        return
+      }
+    }
+    const events: RoastEvent[] = editEvents ? [
+      ...(Number(chargeTemp) > 0 ? [{ type: 'charge' as const, atSecond: 0, temperature: Number(chargeTemp) }] : []),
+      ...(existing?.events.filter(event => event.type === 'turningPoint') ?? []),
+      ...marked,
+      { type: 'drop' as const, atSecond: total, temperature: Number(dropTemp) }
+    ].sort((a, b) => a.atSecond - b.atSecond) : existing?.events ?? []
 
     const green = Number(greenGrams) || 0
     const out = Number(outGrams) || 0
-    if (!Number.isInteger(green) || green <= 0) {
-      Taro.showToast({ title: '投豆克数须为正整数', icon: 'none' })
+    if (!Number.isFinite(green) || green <= 0) {
+      Taro.showToast({ title: '投豆克数须为正数', icon: 'none' })
       return
     }
-    if (!Number.isInteger(out) || out <= 0) {
-      Taro.showToast({ title: '出豆克数须为正整数', icon: 'none' })
+    if (!Number.isFinite(out) || out <= 0) {
+      Taro.showToast({ title: '出豆克数须为正数', icon: 'none' })
       return
     }
     if (out > green) {
@@ -146,6 +202,7 @@ export default function RoastEditPage() {
       greenGrams: green,
       outGrams: out,
       totalSeconds: total,
+      developmentSeconds: previewDevelopment,
       events
     })
 
@@ -159,6 +216,7 @@ export default function RoastEditPage() {
       greenGrams: green,
       outGrams: out,
       totalSeconds: total,
+      developmentSeconds: previewDevelopment,
       events,
       ...metrics,
       curve: generateRoastCurve(events, total),
@@ -171,7 +229,16 @@ export default function RoastEditPage() {
       if (existing) {
         await api.updateRoast(existing.id, {
           batchNo: payload.batchNo, roaster: payload.roaster,
-          greenGrams: green, outGrams: out, roastLevel
+          greenGrams: green, outGrams: out, roastLevel,
+          ...(editEvents ? {
+            events, totalSeconds: total, developmentSeconds: previewDevelopment,
+            roastDate: (() => {
+              const date = new Date(existing.roastDate)
+              const sameMinute = roastDay === `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` && roastTime === `${pad(date.getHours())}:${pad(date.getMinutes())}`
+              return sameMinute ? existing.roastDate : payload.roastDate
+            })(),
+            ...(!existing.curve?.points?.length || existing.curve.source === 'keypoint' ? { curve: payload.curve } : {})
+          } : {})
         })
       } else {
         await api.createRoast(payload)
@@ -194,7 +261,7 @@ export default function RoastEditPage() {
 
   if (!roastingEnabled || (roastId && !loaded)) {
     return (
-      <View className={`page ${themeClass}`}>
+      <View className={`page roast-edit ${themeClass}`}>
         <BackBar fallback="/pages/roast/list/index" />
         <View className="empty">{!roastingEnabled ? '烘豆功能已关闭，可在设置中重新开启。' : isError ? '读取炉次失败' : '加载中…'}</View>
       </View>
@@ -202,7 +269,7 @@ export default function RoastEditPage() {
   }
 
   return (
-    <View className={`page ${themeClass}`}>
+    <View className={`page roast-edit ${themeClass}`}>
       <BackBar fallback="/pages/roast/list/index" />
       <View className="page__header">
         <Text className="eyebrow">NEW ROAST</Text>
@@ -245,108 +312,84 @@ export default function RoastEditPage() {
                 onInput={e => setBatchNo(e.detail.value)}
               />
             </View>
-            <View className="form__row">
+            <View className="form__row roast-edit__roaster">
               <Text className="form__label">烘豆机</Text>
-              <Input
-                className="form__input"
-                value={roaster}
-                placeholder={roasters[0]?.name || '如 Aillio Bullet R2'}
-                onInput={e => setRoaster(e.detail.value)}
-              />
+              <ChoiceGrid label="烘豆机" value={roaster} onChange={setRoaster}
+                options={[{ value: '', label: '未指定' }, ...[...new Set([...roasters.map(item => item.name), ...(roaster ? [roaster] : [])])].map(name => ({ value: name, label: name }))]} />
+              <Button className="roast-edit__equipment-link" onClick={() => void Taro.navigateTo({ url: '/pages/equipment/edit/index?type=roaster' })}>添加烘豆机 ›</Button>
             </View>
             <View className="form__row">
               <Text className="form__label">投豆量</Text>
-              <Input
-                className="form__input"
-                value={greenGrams}
-                placeholder="克"
-                onInput={e => setGreenGrams(e.detail.value)}
-              />
+              <NumberControl label="投豆量" value={Number(greenGrams)} onChange={value => setGreenGrams(String(value))}
+                unit="g" min={0.1} step={0.1} max={20000} presets={[100, 250, 500]} />
             </View>
             <View className="form__row">
               <Text className="form__label">出豆量</Text>
-              <Input
-                className="form__input"
-                value={outGrams}
-                placeholder="克"
-                onInput={e => setOutGrams(e.detail.value)}
-              />
+              <NumberControl label="出豆量" value={Number(outGrams)} onChange={value => setOutGrams(String(value))}
+                unit="g" min={0.1} step={0.1} max={20000} />
             </View>
           </View>
         </View>
 
         {/* 事件打点 */}
-        {!existing && <View className="block">
-          <Text className="section-title">事件打点</Text>
-          <Text className="param__hint mute">时间用「分:秒」或秒数都可以</Text>
-          <View className="form">
-            <View className="form__row">
+        <View className="block">
+          <View className="block__head"><Text className="section-title">事件打点</Text>
+            {existing && <Button className="btn btn--ghost" onClick={() => { if (editEvents) fillEventFields(existing); setEditEvents(value => !value) }}>{editEvents ? '取消更正事件' : '补充 / 更正事件'}</Button>}
+          </View>
+          <Text className="param__hint mute">事件按实际情况选填；记录一爆时自动计算发展时长，否则手动填写。</Text>
+          {editEvents && <View className="form">
+            <View className="form__row roast-edit__date-row">
               <Text className="form__label">下豆时间</Text>
-              <Picker mode="date" value={roastDay} onChange={e => setRoastDay(String(e.detail.value))}>
-                <Text>{roastDay}</Text>
-              </Picker>
-              <Picker mode="time" value={roastTime} onChange={e => setRoastTime(String(e.detail.value))}>
-                <Text>{roastTime}</Text>
-              </Picker>
+              <View className="roast-edit__datetime">
+                <Picker mode="date" value={roastDay} onChange={event => setRoastDay(String(event.detail.value))}>
+                  <View className="roast-edit__date-value"><Text>{roastDay}</Text><View className="duration-control__chevron" ariaHidden /></View>
+                </Picker>
+                <Picker mode="time" value={roastTime} onChange={event => setRoastTime(String(event.detail.value))}>
+                  <View className="roast-edit__date-value"><Text>{roastTime}</Text><View className="duration-control__chevron" ariaHidden /></View>
+                </Picker>
+              </View>
             </View>
             <View className="form__row">
               <Text className="form__label">投豆温度</Text>
-              <Input
-                className="form__input"
-                value={chargeTemp}
-                placeholder="℃"
-                onInput={e => setChargeTemp(e.detail.value)}
-              />
+              <NumberControl label="投豆温度" value={Number(chargeTemp)} onChange={value => setChargeTemp(String(value))} unit="℃" min={1} max={300} />
             </View>
-            <View className="form__row">
-              <Text className="form__label">脱水结束</Text>
-              <Input
-                className="form__input"
-                value={`${dryEndTime} / ${dryEndTemp}℃`}
-                placeholder="4:00 / 158℃"
-                onInput={e => {
-                  const [t, tp] = e.detail.value.split('/')
-                  setDryEndTime((t || '').trim())
-                  setDryEndTemp(((tp || '').replace(/[^\d.]/g, '') || '').trim())
-                }}
-              />
-            </View>
-            <View className="form__row">
-              <Text className="form__label">一爆</Text>
-              <Input
-                className="form__input"
-                value={`${fcTime} / ${fcTemp}℃`}
-                placeholder="5:48 / 201℃"
-                onInput={e => {
-                  const [t, tp] = e.detail.value.split('/')
-                  setFcTime((t || '').trim())
-                  setFcTemp(((tp || '').replace(/[^\d.]/g, '') || '').trim())
-                }}
-              />
-            </View>
+            {optionalEvents.map(event => <View className="roast-edit__event" key={event.type}>
+              <View className="roast-edit__event-heading">
+                <Text className="roast-edit__event-title">{ROAST_EVENT_LABELS[event.type]}</Text>
+                <Switch checked={enabledEvents[event.type]} color="var(--signal)" ariaLabel={`记录${ROAST_EVENT_LABELS[event.type]}`}
+                  onChange={change => {
+                    if (event.type === 'firstCrack' && !change.detail.value) setManualDevelopment(toMMSS(previewDevelopment))
+                    setEnabledEvents(current => ({ ...current, [event.type]: change.detail.value }))
+                  }} />
+              </View>
+              {enabledEvents[event.type] && <>
+                <View className="form__row">
+                  <Text className="form__label">时间</Text>
+                  <DurationControl label={`${ROAST_EVENT_LABELS[event.type]}时间`} value={parseTime(event.time)} onChange={value => event.setTime(toMMSS(value))} min={1} max={3600} />
+                </View>
+                <View className="form__row">
+                  <Text className="form__label">温度</Text>
+                  <NumberControl label={`${ROAST_EVENT_LABELS[event.type]}温度`} value={Number(event.temperature)} onChange={value => event.setTemperature(String(value))} unit="℃" min={1} max={300} />
+                </View>
+              </>}
+            </View>)}
             <View className="form__row">
               <Text className="form__label">下豆温度</Text>
-              <Input
-                className="form__input"
-                value={dropTemp}
-                placeholder="℃"
-                onInput={e => setDropTemp(e.detail.value)}
-              />
+              <NumberControl label="下豆温度" value={Number(dropTemp)} onChange={value => setDropTemp(String(value))} unit="℃" min={1} max={300} />
             </View>
             <View className="form__row">
               <Text className="form__label">总时长</Text>
-              <Input
-                className="form__input"
-                value={totalTime}
-                placeholder="8:32"
-                onInput={e => setTotalTime(e.detail.value)}
-              />
+              <DurationControl label="烘焙总时长" value={parseTime(totalTime)} onChange={value => setTotalTime(toMMSS(value))} min={1} max={3600} />
             </View>
+          </View>}
+          <View className="roast-edit__development">
+            <View><Text className="section-title">发展时长</Text><Text className="param__hint dim">{enabledEvents.firstCrack ? '一爆开始至下豆，自动计算' : '未记录一爆时，独立填写发展时长'}</Text></View>
+            {editEvents && !enabledEvents.firstCrack
+              ? <DurationControl label="发展时长" value={previewDevelopment} onChange={value => setManualDevelopment(toMMSS(value))} min={1} max={Math.max(1, parseTime(totalTime))} />
+              : <Text className="roast-edit__development-value">{previewDevelopment > 0 ? toMMSS(previewDevelopment) : '待补充'}</Text>}
+            <Text className="param__hint">发展比 DTR {parseTime(totalTime) > 0 ? (previewDevelopment / parseTime(totalTime) * 100).toFixed(1) : '—'}%</Text>
           </View>
-          <Text className="param__hint mute">
-            预计总时长 {toMMSS(parseTime(totalTime))} · 回温点由曲线最低点自动推算
-          </Text>
-        </View>}
+        </View>
 
         <ActionBar>
           <View className="btn btn--primary" onClick={saving ? undefined : save}>

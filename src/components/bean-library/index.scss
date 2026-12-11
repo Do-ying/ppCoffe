@@ -110,6 +110,8 @@
   background: linear-gradient(var(--bean-tint), var(--bean-tint)), var(--surface);
 }
 
+.bean-card--flavored { background: var(--bean-bg); }
+
 .bean-card--stone { --bean-tone: 150, 146, 145; }
 .bean-card--blue { --bean-tone: 128, 144, 168; }
 .bean-card--sand { --bean-tone: 176, 162, 142; }

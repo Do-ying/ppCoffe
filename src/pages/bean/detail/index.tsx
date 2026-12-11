@@ -7,12 +7,10 @@ import { ROAST_LEVEL_LABELS } from '../../../domain/types'
 import { BREW_METHODS } from '../../../domain/methods'
 import { roastedStock } from '../../../domain/stock'
 import { useResolvedTheme } from '../../../store/useTheme'
-import { usePeakWindows } from '../../../store/usePeakWindows'
 import { useRoasting } from '../../../store/useRoasting'
 import Icon from '../../../components/icon'
 import BackBar from '../../../components/back-bar'
-import PeakWindowEditor from '../../../components/peak-window'
-import PeakWindowSummary from '../../../components/peak-window/summary'
+import PeakWindowCard from '../../../components/peak-window/card'
 import FlavorTags from '../../../components/flavor-tags'
 import type { FlavorSelection } from '../../../components/flavor-picker'
 
@@ -39,12 +37,10 @@ export default function BeanDetailPage() {
   const router = Taro.useRouter()
   const queryClient = useQueryClient()
   const [failedCoverUrl, setFailedCoverUrl] = useState<string>()
-  const [editingPeak, setEditingPeak] = useState(false)
+  const [openRoastId, setOpenRoastId] = useState(router.params.roastBatchId as string | undefined)
   const [removingFlavor, setRemovingFlavor] = useState(false)
   const removingFlavorRef = useRef(false)
   const beanId = router.params.id as string
-  const peakWindow = usePeakWindows(state => state.beanWindows[beanId] ?? state.defaultWindow)
-  const hasCustomPeakWindow = usePeakWindows(state => !!state.beanWindows[beanId])
 
   const { data: bean } = useQuery({
     queryKey: ['bean', beanId], queryFn: () => api.getBean(beanId), enabled: !!beanId
@@ -127,8 +123,10 @@ export default function BeanDetailPage() {
   const selectedRoast = bean.kind === 'green'
     ? beanRoasts.find(item => item.id === router.params.roastBatchId && item.completed)
     : undefined
-  const roastDay = bean.kind === 'green' ? selectedRoast?.roastDate ?? bean.restStage?.roastDate : bean.roastDate
-  const canBrew = bean.kind === 'purchased_roasted' || beanRoasts.some(item => item.completed)
+  const completedRoasts = beanRoasts.filter(item => item.completed)
+    .sort((a, b) => Date.parse(b.roastDate) - Date.parse(a.roastDate) || b.id.localeCompare(a.id))
+  const canBrew = bean.kind === 'purchased_roasted' ? bean.remainingGrams == null || bean.remainingGrams > 0
+    : beanRoasts.some(item => item.completed && roastedStock(item, beanBrews) > 0)
   const brewUrl = `/pages/brew/bean/index?beanId=${encodeURIComponent(beanId)}${selectedRoast ? `&roastBatchId=${encodeURIComponent(selectedRoast.id)}` : ''}`
 
   return (
@@ -169,28 +167,19 @@ export default function BeanDetailPage() {
           <View className="bean-detail__cover bean-detail__cover--empty"><Icon name="bean" size={34} /></View>
         )}
 
-        <PeakWindowSummary
-          name={bean.name}
-          batchNo={selectedRoast?.batchNo}
-          date={roastDay}
-          window={peakWindow}
-          onBrew={canBrew ? () => void Taro.navigateTo({ url: brewUrl }) : undefined}
-        />
-        {bean.kind === 'green' && !canBrew && <Text className="muted">添加已完成的烘焙炉次后即可冲煮</Text>}
-
-        <View className="bean-detail__peak-setting">
-          <View className="bean-detail__peak-setting-row">
-            <View className="bean-detail__peak-setting-copy">
-              <Text className="bean-detail__peak-setting-title">赏味期设置</Text>
-              <Text className="dim bean-detail__peak-setting-value">
-                第 {peakWindow.startDay}–{peakWindow.endDay} 天 · {hasCustomPeakWindow ? '此豆单独设置' : '沿用默认'}
-              </Text>
-            </View>
-            <Button className="btn btn--ghost bean-detail__peak-setting-action" aria-expanded={editingPeak}
-              onClick={() => setEditingPeak(value => !value)}>{editingPeak ? '收起' : '修改'}</Button>
-          </View>
-          {editingPeak && <PeakWindowEditor beanId={beanId} onSaved={() => setEditingPeak(false)} />}
-        </View>
+        {bean.kind === 'purchased_roasted' && <PeakWindowCard bean={bean}
+          onBrew={canBrew ? () => void Taro.navigateTo({ url: brewUrl }) : undefined} />}
+        {bean.kind === 'green' && <View className="block bean-detail__roast-windows">
+          <Text className="section-title">烘焙批次赏味期</Text>
+          <Text className="dim list-sub">每炉按自己的烘焙日期和赏味期独立计算。</Text>
+          {completedRoasts.map(roast => <PeakWindowCard key={roast.id} bean={bean} roastBatch={roast}
+            expanded={openRoastId === roast.id} onToggle={() => setOpenRoastId(current => current === roast.id ? undefined : roast.id)}
+            onBrew={roastedStock(roast, beanBrews) > 0 ? () => void Taro.navigateTo({ url: `/pages/brew/bean/index?beanId=${encodeURIComponent(beanId)}&roastBatchId=${encodeURIComponent(roast.id)}` }) : undefined} />)}
+          {!completedRoasts.length && <View className="empty empty--inline">
+            <Text>这支生豆尚未完成烘焙，完成一炉后即可设置赏味期并冲煮。</Text>
+            {roastingEnabled && <Button className="btn btn--primary" onClick={() => void Taro.navigateTo({ url: `/pages/roast/edit/index?beanId=${encodeURIComponent(beanId)}` })}>开始烘焙</Button>}
+          </View>}
+        </View>}
 
         {/* 档案 */}
         <View className="panel">
@@ -288,7 +277,7 @@ export default function BeanDetailPage() {
         <View className="block">
           <View className="block__head">
             <Text className="section-title">冲煮记录</Text>
-            {bean.kind && <Text
+            {bean.kind && (bean.kind !== 'green' || canBrew) && <Text
               className="mute"
               onClick={() => {
                 Taro.navigateTo({ url: `/pages/brew/bean/index?beanId=${beanId}` })
@@ -390,7 +379,7 @@ export default function BeanDetailPage() {
         <View className="block">
           <View className="block__head">
             <Text className="section-title">养豆事件</Text>
-            {bean.kind && <Text
+            {bean.kind && (bean.kind !== 'green' || canBrew) && <Text
               className="mute"
               onClick={() => Taro.navigateTo({ url: `/pages/bean/rest/index?beanId=${beanId}` })}
             >

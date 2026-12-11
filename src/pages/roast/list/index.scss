@@ -5,3 +5,5 @@
   margin-top: 8rpx;
   font-size: var(--fs-sm);
 }
+.roast-list__delete { display: flex; align-items: center; justify-content: center; min-width: 64PX; min-height: 44PX; width: auto; margin: 12rpx 0 0 auto; padding: 0 18rpx; border: 1px solid var(--line); border-radius: 14rpx; color: var(--danger); background: var(--surface); font-size: var(--fs-sm); line-height: 1.4; }
+.roast-list__delete::after { border: 0; }

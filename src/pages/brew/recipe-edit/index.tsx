@@ -4,6 +4,7 @@ import { Button, Input, Picker, Text, Textarea, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import BackBar from '../../../components/back-bar'
+import { NumberControl, DurationControl } from '../../../components/parameter-control'
 import { BREW_ACTIONS, GUIDE_METHOD, builtInRecipesFor, clockText, fromBrewSteps, isPour, scaleBrewSteps, toBrewSteps, type GuideStep } from '../../../domain/brewGuide'
 import { METHOD_MAP, validateParams } from '../../../domain/methods'
 import type { BrewAction, Recipe } from '../../../domain/types'
@@ -32,7 +33,7 @@ function RecipeForm({ source, editing, methodId }: { source?: Recipe; editing: b
     fromBrewSteps(source ? scaleBrewSteps(source, source.params.waterGrams ?? Number(water)) : []).map((step, key) => ({ ...step, key }))
   )
   const seconds = steps.reduce((sum, step) => sum + step.seconds, 0)
-  const grams = steps.reduce((sum, step) => sum + step.grams, 0)
+  const grams = Number(steps.reduce((sum, step) => sum + step.grams, 0).toFixed(3))
   const ratio = Number(dose) > 0 && Number(water) > 0 ? Number((Number(water) / Number(dose)).toFixed(2)) : undefined
 
   const setStep = (index: number, update: Partial<GuideStep>) =>
@@ -59,13 +60,13 @@ function RecipeForm({ source, editing, methodId }: { source?: Recipe; editing: b
     const range = validateParams(methodId, params).find(issue => issue.severity === 'error')
     const maxSeconds = methodId === 'cold_brew' ? 86400 : 3600
     const error = !name.trim() ? '请填写方案名称'
-      : !ratio || Number(dose) > 2000 || !Number.isInteger(Number(water)) || Number(water) > 10000 ? '请填写有效的粉量和整数总水量'
+      : !ratio || Number(dose) > 2000 || !Number.isFinite(Number(water)) || Number(water) > 10000 ? '请填写有效的粉量和总水量'
       : !temperature.trim() || !Number.isFinite(Number(temperature)) || Number(temperature) < 1 || Number(temperature) > 100 ? '请输入 1–100 ℃ 的水温'
       : !steps.length ? '请添加至少一个注水步骤'
       : steps.some(step => !Number.isInteger(step.seconds) || step.seconds <= 0) ? '每段时长须为正整数'
       : seconds > maxSeconds ? `方案总时长须在 ${maxSeconds / 3600} 小时以内`
-      : steps.some(step => isPour(step.action) && (!Number.isInteger(step.grams) || step.grams <= 0)) ? '注水步骤须填写正整数克数'
-      : grams !== Number(water) ? '各段加水量之和须与总水量一致'
+      : steps.some(step => isPour(step.action) && (!Number.isFinite(step.grams) || step.grams <= 0)) ? '注水步骤须填写正数克数'
+      : Math.abs(grams - Number(water)) > 0.000001 ? '各段加水量之和须与总水量一致'
       : range ? `${range.label}超出${method.name}允许范围`
       : undefined
     if (error) {
@@ -137,8 +138,8 @@ function RecipeForm({ source, editing, methodId }: { source?: Recipe; editing: b
         <View className="recipe-edit__row"><Text>适用方式</Text><Text>{method.name}</Text></View>
         {params.map(field => <View className="recipe-edit__row" key={field.label}>
           <Text>{field.label}</Text>
-          <Input aria-label={field.label} type="digit" className="recipe-edit__input" value={field.value} onInput={e => field.change(e.detail.value)} />
-          <Text>{field.unit}</Text>
+          <NumberControl label={field.label} value={Number(field.value)} onChange={value => field.change(String(value))} unit={field.unit}
+            min={field.label === '粉量' ? 0.1 : 1} max={field.label === '水温' ? 100 : field.label === '粉量' ? 2000 : 10000} step={field.label === '水温' ? 1 : 0.1} />
         </View>)}
         <View className="recipe-edit__row"><Text>粉水比</Text><Text>{ratio ? `1 : ${ratio}` : '待填写'}</Text></View>
       </View>
@@ -173,13 +174,13 @@ function RecipeForm({ source, editing, methodId }: { source?: Recipe; editing: b
             </View>
             <View className="recipe-edit__row">
               <Text>时长</Text>
-              <Input aria-label={`第 ${i + 1} 段时长`} type="number" className="recipe-edit__input" value={String(step.seconds || '')} onInput={e => setStep(i, { seconds: Number(e.detail.value) })} />
-              <Text>秒</Text>
+              <DurationControl label={`第 ${i + 1} 段时长`} value={step.seconds} min={1}
+                max={methodId === 'cold_brew' ? 86400 : 3600} onChange={seconds => setStep(i, { seconds })} />
             </View>
             <View className="recipe-edit__row">
               <Text>本段加水</Text>
-              <Input aria-label={`第 ${i + 1} 段加水量`} type="number" disabled={!isPour(step.action)} className="recipe-edit__input" value={String(step.grams)} onInput={e => setStep(i, { grams: Number(e.detail.value) })} />
-              <Text>g</Text>
+              <NumberControl label={`第 ${i + 1} 段加水量`} value={step.grams} disabled={!isPour(step.action)}
+                max={10000} step={0.1} unit="g" onChange={grams => setStep(i, { grams })} />
             </View>
             <Input aria-label={`第 ${i + 1} 段操作提示`} className="recipe-edit__hint" value={step.instruction ?? ''} maxlength={200} placeholder="操作提示（可选）" onInput={e => setStep(i, { instruction: e.detail.value })} />
           </View>
@@ -187,7 +188,7 @@ function RecipeForm({ source, editing, methodId }: { source?: Recipe; editing: b
       </View>
       <View className="recipe-edit__totals">
         <View><Text>计划总时长</Text><Text className="recipe-edit__total">{clockText(seconds)}</Text></View>
-        <View><Text>步骤加水 / 总水量</Text><Text className={`recipe-edit__total${grams !== Number(water) ? ' warn' : ''}`}>{grams} / {water || '—'} g</Text></View>
+        <View><Text>步骤加水 / 总水量</Text><Text className={`recipe-edit__total${Math.abs(grams - Number(water)) > 0.000001 ? ' warn' : ''}`}>{grams} / {water || '—'} g</Text></View>
       </View>
       <Textarea aria-label="方案说明" className="recipe-edit__notes" value={notes} maxlength={500} placeholder="方案说明（可选）" onInput={e => setNotes(e.detail.value)} />
       <ActionBar className="actions recipe-edit__actions">

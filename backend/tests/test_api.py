@@ -1183,6 +1183,7 @@ def test_concurrent_roasts_cannot_exceed_stock(tmp_path):
 def test_restore_bean_and_roast_metadata(client, green_bean_id):
     assert call(client, "PATCH", f"/api/v1/beans/{green_bean_id}", {"purchaseCostCents": 12000})[0] == 200
     roast = _make_roast(client, {}, green_bean_id)
+    assert call(client, "PATCH", f"/api/v1/roasts/{roast['id']}", {"peakWindow": {"startDay": 10, "endDay": 28}})[0] == 200
     status, event = call(client, "POST", f"/api/v1/beans/{green_bean_id}/rest-events", {
         "type": "opened", "roastBatchId": roast["id"],
     })
@@ -1200,10 +1201,73 @@ def test_restore_bean_and_roast_metadata(client, green_bean_id):
         assert beans["data"]["purchaseCostCents"] == 12000
         _, roasts = call(target, "GET", f"/api/v1/roasts/{roast['id']}")
         assert roasts["data"]["roastLevel"] == "light"
+        assert roasts["data"]["peakWindow"] == {"startDay": 10, "endDay": 28}
         assert roasts["data"]["roastDate"] == roast["roastDate"]
         assert roasts["data"]["curve"]["points"] == roast["curve"]["points"]
         _, events = call(target, "GET", f"/api/v1/beans/{green_bean_id}/rest-events")
         assert events["data"]["items"][0]["id"] == event["data"]["id"]
+
+
+def test_roast_peak_windows_are_independent(client, green_bean_id):
+    roasts = [_make_roast(client, {}, green_bean_id) for _ in range(2)]
+    windows = [{"startDay": 10, "endDay": 25}, {"startDay": 2, "endDay": 7}]
+    for roast, window in zip(roasts, windows):
+        status, result = call(client, "PATCH", f"/api/v1/roasts/{roast['id']}", {"peakWindow": window})
+        assert status == 200, result
+    _, result = call(client, "GET", f"/api/v1/beans/{green_bean_id}/roasts")
+    saved = {roast["id"]: roast["peakWindow"] for roast in result["data"]["items"]}
+    assert [saved[roast["id"]] for roast in roasts] == windows
+    for invalid in [{"startDay": 8, "endDay": 2}, {"startDay": -1, "endDay": 21}, {"startDay": 2}, {"startDay": 2.5, "endDay": 21}]:
+        assert call(client, "PATCH", f"/api/v1/roasts/{roasts[0]['id']}", {"peakWindow": invalid})[0] == 422
+    assert call(client, "PATCH", f"/api/v1/roasts/{roasts[0]['id']}", {"peakWindow": None})[0] == 200
+    _, result = call(client, "GET", f"/api/v1/roasts/{roasts[1]['id']}")
+    assert result["data"]["peakWindow"] == windows[1]
+    status, draft = call(client, "POST", "/api/v1/roasts", {"beanId": green_bean_id, "batchNo": "draft", "greenGrams": 100, "outGrams": 85})
+    assert status == 201
+    assert call(client, "PATCH", f"/api/v1/roasts/{draft['data']['id']}", {"peakWindow": windows[0]})[0] == 422
+
+
+def test_migrate_roast_peak_window_keeps_existing_records(client, app, green_bean_id):
+    from sqlalchemy import text
+    from app.services.migrations import run_migrations
+
+    roast = _make_roast(client, {}, green_bean_id)
+    with app.app_context():
+        _db.session.execute(text("ALTER TABLE roasts DROP COLUMN peak_window"))
+        _db.session.commit()
+        assert "roasts.peak_window" in run_migrations()["addedColumns"]
+        assert "roasts.peak_window" in run_migrations()["skippedColumns"]
+    status, result = call(client, "GET", f"/api/v1/roasts/{roast['id']}")
+    assert status == 200
+    assert result["data"]["peakWindow"] is None
+    assert result["data"]["outGrams"] == roast["outGrams"]
+
+
+def test_delete_roast_cascade_is_explicit_and_preserves_other_batches(client, green_bean_id):
+    first, second = [_make_roast(client, {}, green_bean_id) for _ in range(2)]
+    brew_ids = []
+    for roast in (first, second):
+        status, result = call(client, "POST", "/api/v1/brews", {
+            "beanId": green_bean_id, "roastBatchId": roast["id"], "method": "pour_over_v60",
+            "params": {"doseGrams": 15, "waterGrams": 250},
+        })
+        assert status == 201, result
+        brew_ids.append(result["data"]["id"])
+        assert call(client, "POST", f"/api/v1/beans/{green_bean_id}/rest-events", {
+            "type": "opened", "roastBatchId": roast["id"],
+        })[0] == 201
+    url = f"/api/v1/roasts/{first['id']}"
+    assert call(client, "DELETE", url)[0] == 409
+    assert call(client, "GET", f"/api/v1/brews/{brew_ids[0]}")[0] == 200
+    assert call(client, "DELETE", url + "?cascade=true")[0] == 200
+    assert call(client, "GET", url)[0] == 404
+    assert call(client, "GET", f"/api/v1/brews/{brew_ids[0]}")[0] == 404
+    assert call(client, "GET", f"/api/v1/brews/{brew_ids[1]}")[0] == 200
+    assert call(client, "GET", f"/api/v1/roasts/{second['id']}")[0] == 200
+    _, events = call(client, "GET", f"/api/v1/beans/{green_bean_id}/rest-events")
+    assert [item["roastBatchId"] for item in events["data"]["items"]] == [second["id"]]
+    _, bean = call(client, "GET", f"/api/v1/beans/{green_bean_id}")
+    assert bean["data"]["remainingGrams"] == 900
 
 
 def test_roast_quantity_validation(client):
@@ -1429,3 +1493,204 @@ def test_rest_stage_in_bean_payload(client):
     bean = _make_bean(client, headers, roastDate=None)
     assert bean["restStage"]["stage"] == "unknown"
     assert bean["restStage"]["label"] == "烘焙日期未知"
+
+
+def test_fractional_roast_stock_and_backup_preserve_grams(client):
+    bean = _make_bean(client, {}, kind="green", weightGrams=200.3)
+    roast = _make_roast(client, {}, bean["id"], green=100.1, out=82.3)
+    assert roast["greenGrams"] == 100.1
+    assert roast["outGrams"] == 82.3
+    status, result = call(client, "PATCH", f"/api/v1/roasts/{roast['id']}", {"outGrams": 82.4})
+    assert status == 200, result
+    assert result["data"]["outGrams"] == 82.4
+    _make_roast(client, {}, bean["id"], green=100.2, out=82.3)
+    _, current = call(client, "GET", f"/api/v1/beans/{bean['id']}")
+    assert current["data"]["remainingGrams"] == 0
+    assert current["data"]["usedGreenGrams"] == 200.3
+    status, exported = call(client, "GET", "/api/v1/export")
+    assert status == 200
+    restored = create_app("testing")
+    with restored.app_context():
+        _db.create_all()
+        target = restored.test_client()
+        status, result = call(target, "POST", "/api/v1/import", exported["data"])
+        assert status == 200, result
+        _, result = call(target, "GET", f"/api/v1/roasts/{roast['id']}")
+        assert result["data"]["outGrams"] == 82.4
+        assert result["data"]["greenGrams"] == 100.1
+        _, result = call(target, "GET", f"/api/v1/beans/{bean['id']}")
+        assert result["data"]["weightGrams"] == 200.3
+        assert result["data"]["remainingGrams"] == 0
+
+
+def test_fractional_brew_stock_reaches_exact_zero(client):
+    bean = _make_bean(client, {}, kind="purchased_roasted", weightGrams=30.3, remainingGrams=30.3)
+    for dose in (15.1, 15.2):
+        status, result = call(client, "POST", "/api/v1/brews", {
+            "beanId": bean["id"], "method": "pour_over_v60",
+            "params": {"doseGrams": dose, "waterGrams": 250.5, "yieldGrams": 220.3},
+        })
+        assert status == 201, result
+        assert result["data"]["params"]["doseGrams"] == dose
+        assert result["data"]["params"]["waterGrams"] == 250.5
+    _, result = call(client, "GET", f"/api/v1/beans/{bean['id']}")
+    assert result["data"]["remainingGrams"] == 0
+
+
+def test_optional_crack_events_and_independent_development(client, green_bean_id):
+    events = [
+        {"type": "charge", "atSecond": 0, "temperature": 205},
+        {"type": "dryEnd", "atSecond": 240, "temperature": 158},
+        {"type": "drop", "atSecond": 600, "temperature": 225},
+    ]
+    status, result = call(client, "POST", "/api/v1/roasts", {
+        "beanId": green_bean_id, "batchNo": "manual", "greenGrams": 100.1, "outGrams": 82.3,
+        "totalSeconds": 600, "developmentSeconds": 90, "events": events, "roastLevel": "dark",
+        "curve": [{"t": 0, "bt": 205}, {"t": 600, "bt": 225}],
+    })
+    assert status == 201, result
+    roast = result["data"]
+    assert roast["developmentSeconds"] == 90
+    assert roast["dtrPercent"] == 15
+    assert roast["events"] == events  # 没有强制添加一爆或二爆
+    assert roast["phaseRatio"] == {"drying": 40, "maillard": 45, "development": 15}
+    url = f"/api/v1/roasts/{roast['id']}"
+    assert call(client, "PATCH", url, {"developmentSeconds": 601})[0] == 422
+    more = events[:-1] + [
+        {"type": "firstCrack", "atSecond": 450, "temperature": 201},
+        {"type": "firstCrackDense", "atSecond": 480, "temperature": 208},
+        {"type": "secondCrack", "atSecond": 560, "temperature": 220},
+    ] + events[-1:]
+    status, result = call(client, "PATCH", url, {"events": more, "developmentSeconds": 80})
+    assert status == 200, result
+    assert result["data"]["developmentSeconds"] == 150
+    assert result["data"]["dtrPercent"] == 25
+    assert result["data"]["curve"]["points"] == roast["curve"]["points"]
+    assert result["data"]["curve"]["events"] == more
+    _, exported = call(client, "GET", "/api/v1/export")
+    restored = create_app("testing")
+    with restored.app_context():
+        _db.create_all()
+        target = restored.test_client()
+        status, result = call(target, "POST", "/api/v1/import", exported["data"])
+        assert status == 200, result
+        _, result = call(target, "GET", url)
+        assert result["data"]["events"] == more
+        assert result["data"]["developmentSeconds"] == 150
+    # 二爆可不记录一爆密集，但时间仍须晚于一爆。
+    invalid = [event for event in more if event["type"] != "firstCrackDense"]
+    invalid[-2] = {"type": "secondCrack", "atSecond": 400, "temperature": 220}
+    assert call(client, "PATCH", url, {"events": invalid})[0] == 422
+
+
+def test_migrate_adds_development_without_changing_legacy_events(client, app, green_bean_id):
+    from sqlalchemy import text
+    from app.services.migrations import run_migrations
+
+    roast = _make_roast(client, {}, green_bean_id)
+    with app.app_context():
+        _db.session.execute(text("ALTER TABLE roasts DROP COLUMN development_seconds"))
+        _db.session.commit()
+        assert "roasts.development_seconds" in run_migrations()["addedColumns"]
+        assert "roasts.development_seconds" in run_migrations()["skippedColumns"]
+    _, result = call(client, "GET", f"/api/v1/roasts/{roast['id']}")
+    assert result["data"]["events"] == roast["events"]
+    assert result["data"]["developmentSeconds"] == 512 - 348
+
+
+def test_editable_flavor_catalog_and_history_survive_removal(client):
+    bean = _make_bean(client, {}, flavorGuidance=[{"id": "orange", "label": "甜橙", "category": "fruity"}])
+    categories = [
+        {"id": "nutty_cocoa", "label": "坚果与可可", "labelEn": "Nutty / Cocoa", "color": "#B39977", "subcategories": [
+            {"id": "nutty", "label": "坚果", "descriptors": [{"id": "custom_nut", "label": "坚果", "description": "温暖的坚果香"}]},
+            {"id": "wood", "label": "木屑", "labelEn": "Wood shavings", "description": "干燥清新的木质香", "descriptors": []},
+        ]},
+        {"id": "custom_simple", "label": "无细分大类", "color": "#123456", "subcategories": []},
+    ]
+    from app.domain.flavor import upgrade_flavor_colors
+    categories = upgrade_flavor_colors(categories)
+    status, result = call(client, "PATCH", "/api/v1/flavor-wheel", {"categories": categories})
+    assert status == 200, result
+    assert result["data"]["categories"] == categories
+    _, result = call(client, "GET", "/api/v1/flavor-wheel")
+    assert result["data"]["categories"] == categories
+    _, history = call(client, "GET", f"/api/v1/beans/{bean['id']}")
+    assert history["data"]["flavorGuidance"] == bean["flavorGuidance"]
+    _, backup = call(client, "GET", "/api/v1/export")
+    assert backup["data"]["data"]["flavorCategories"] == categories
+    restored = create_app("testing")
+    with restored.app_context():
+        _db.create_all()
+        target = restored.test_client()
+        status, result = call(target, "POST", "/api/v1/import", backup["data"])
+        assert status == 200, result
+        _, result = call(target, "GET", "/api/v1/flavor-wheel")
+        assert result["data"]["categories"] == categories
+        _, result = call(target, "GET", f"/api/v1/beans/{bean['id']}")
+        assert result["data"]["flavorGuidance"][0]["label"] == "甜橙"
+
+
+def test_invalid_flavor_catalog_does_not_replace_saved_data(client):
+    from copy import deepcopy
+    _, current = call(client, "GET", "/api/v1/flavor-wheel")
+    original = current["data"]["categories"]
+    invalid = [[], [{"id": "bad", "label": " ", "color": "#123456", "subcategories": []}]]
+    duplicate = deepcopy(original)
+    duplicate[0]["subcategories"][0]["descriptors"].append(deepcopy(duplicate[0]["subcategories"][0]["descriptors"][0]))
+    invalid.append(duplicate)
+    for categories in invalid:
+        status, result = call(client, "PATCH", "/api/v1/flavor-wheel", {"categories": categories})
+        assert status == 422, result
+        _, result = call(client, "GET", "/api/v1/flavor-wheel")
+        assert result["data"]["categories"] == original
+
+
+def test_flavor_colors_preserve_overrides_inheritance_and_history(client):
+    categories = [{"id": "fruity", "label": "水果", "color": "#123456", "colorMode": "fixed", "subcategories": [
+        {"id": "custom_group", "label": "跟随", "colorMode": "inherit", "descriptors": [
+            {"id": "custom_follow", "label": "跟随风味", "colorMode": "inherit"},
+            {"id": "custom_manual", "label": "手动风味", "color": "#ABCDEF", "colorMode": "fixed"},
+        ]},
+    ]}]
+    status, result = call(client, "PATCH", "/api/v1/flavor-wheel", {"categories": categories})
+    assert status == 200, result
+    assert result["data"]["categories"] == categories
+    bean = _make_bean(client, {}, flavorGuidance=[{"id": "custom_manual", "label": "手动风味", "category": "fruity", "subcategory": "custom_group", "color": "#ABCDEF"}])
+    assert bean["flavorGuidance"][0]["color"] == "#ABCDEF"
+    categories[0]["color"] = "#654321"
+    categories[0]["subcategories"][0]["descriptors"][1]["label"] = "重命名"
+    status, result = call(client, "PATCH", "/api/v1/flavor-wheel", {"categories": categories})
+    assert status == 200, result
+    group = result["data"]["categories"][0]["subcategories"][0]
+    assert "color" not in group
+    assert group["colorMode"] == "inherit"
+    assert group["descriptors"][1]["color"] == "#ABCDEF"
+    _, result = call(client, "GET", f"/api/v1/beans/{bean['id']}")
+    assert result["data"]["flavorGuidance"][0]["color"] == "#ABCDEF"
+    categories[0]["subcategories"][0]["descriptors"][1]["color"] = "red"
+    assert call(client, "PATCH", "/api/v1/flavor-wheel", {"categories": categories})[0] == 422
+
+
+def test_gem_color_migration_is_idempotent_and_keeps_custom_tree(client, app):
+    from pathlib import Path
+    from app.models import FlavorCategory
+    from app.services.migrations import run_migrations
+    from app.domain.flavor import upgrade_flavor_colors
+    palette_path = Path(__file__).parents[1] / "app" / "seed" / "flavor_palette.json"
+    assert json.loads(palette_path.read_text()) == json.loads((Path(__file__).parents[2] / "src/domain/flavor-palette.json").read_text())
+    original = [{"id": "fruity", "label": "改过的大类", "color": "#DF8050", "subcategories": [
+        {"id": "custom", "label": "自定义", "descriptors": [{"id": "custom_pom", "label": "石榴"}]},
+    ]}]
+    with app.app_context():
+        _db.session.add(FlavorCategory(id="fruity", position=0, payload=original[0]))
+        _db.session.commit()
+        run_migrations()
+        payload = _db.session.get(FlavorCategory, "fruity").payload
+        assert payload["color"] == "#C14A5A"
+        assert payload["label"] == "改过的大类"
+        assert payload["subcategories"][0]["descriptors"][0]["color"] == "#B4475C"
+        assert _db.session.query(FlavorCategory).count() == 1
+        run_migrations()
+        assert _db.session.get(FlavorCategory, "fruity").payload == payload
+    assert upgrade_flavor_colors([{**original[0], "color": "#123456"}])[0]["color"] == "#123456"
+    assert "colorMode" not in original[0]

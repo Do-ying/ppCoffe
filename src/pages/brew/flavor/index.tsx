@@ -1,3 +1,4 @@
+import { useFlavorCatalog } from '../../../store/useFlavorCatalog'
 import ActionBar from '../../../components/action-bar'
 import { useMemo, useState } from 'react'
 import { Button, View, Text, Textarea, Image } from '@tarojs/components'
@@ -9,7 +10,6 @@ import {
   type FlavorProfile
 } from '../../../domain/types'
 import {
-  FLAVOR_CATEGORIES,
   conflictingFlavor,
   FLAVOR_DEFECTS,
   TEMP_STAGE_LABELS,
@@ -64,6 +64,7 @@ export default function FlavorPage() {
     }
   }
 
+  const { categories } = useFlavorCatalog()
   const method = METHOD_MAP[draft.methodId]
 
   const flavorProfile: FlavorProfile = useMemo(
@@ -92,7 +93,7 @@ export default function FlavorPage() {
   const descriptorPool = useMemo(() => {
     if (draft.depth === 'cupping') {
       const all: { id: string; label: string; category: string; categoryLabel: string }[] = []
-      FLAVOR_CATEGORIES.forEach(c =>
+      categories.forEach(c =>
         c.subcategories.forEach(s =>
           s.descriptors.forEach(d =>
             all.push({ id: d.id, label: d.label, category: c.id, categoryLabel: c.label })
@@ -102,10 +103,10 @@ export default function FlavorPage() {
       return all
     }
     if (draft.depth === 'standard') {
-      return descriptorsForCategories(method?.flavorCategories ?? [])
+      return descriptorsForCategories(method?.flavorCategories ?? [], categories)
     }
     return []
-  }, [draft.depth, method])
+  }, [draft.depth, method, categories])
 
   if (!method || !diagnosis) {
     return (
@@ -222,7 +223,7 @@ export default function FlavorPage() {
                   key={d.id}
                   className={activeIds.has(d.id) ? 'tag tag--active' : 'tag'}
                   onClick={() => {
-                    const conflict = conflictingFlavor(d, draft.descriptors)
+                    const conflict = conflictingFlavor(d, draft.descriptors, categories)
                     if (conflict) { void Taro.showToast({ title: `请先移除「${conflict.label}」`, icon: 'none' }); return }
                     toggleDescriptor(d)
                   }}

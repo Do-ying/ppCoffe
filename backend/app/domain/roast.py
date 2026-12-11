@@ -21,6 +21,7 @@ __all__ = [
     "ROAST_PHASE_LABELS",
     "compute_ror",
     "find_event",
+    "development_seconds",
     "compute_dtr",
     "compute_weight_loss",
     "compute_phase_ratio",
@@ -81,13 +82,20 @@ def find_event(
     return None
 
 
-def compute_dtr(events: Sequence[Dict[str, Any]], total_seconds: float) -> float:
-    """发展比 DTR（%）。"""
+def development_seconds(events: Sequence[Dict[str, Any]], manual: Optional[int] = None) -> Optional[int]:
     fc = find_event(events, "firstCrack")
     drop = find_event(events, "drop")
-    if not fc or not drop or not total_seconds:
+    if fc and drop and drop["atSecond"] >= fc["atSecond"]:
+        return int(drop["atSecond"] - fc["atSecond"])
+    return manual if manual is not None and manual >= 0 else None
+
+
+def compute_dtr(events: Sequence[Dict[str, Any]], total_seconds: float, manual: Optional[int] = None) -> float:
+    """发展比 DTR（%）。"""
+    seconds = development_seconds(events, manual)
+    if seconds is None or not total_seconds:
         return 0
-    return js_to_fixed(((drop["atSecond"] - fc["atSecond"]) / total_seconds) * 100, 1)
+    return js_to_fixed(seconds / total_seconds * 100, 1)
 
 
 def compute_weight_loss(green_grams: float, out_grams: float) -> float:
@@ -98,23 +106,24 @@ def compute_weight_loss(green_grams: float, out_grams: float) -> float:
 
 
 def compute_phase_ratio(
-    events: Sequence[Dict[str, Any]], total_seconds: float
+    events: Sequence[Dict[str, Any]], total_seconds: float, manual: Optional[int] = None
 ) -> Dict[str, float]:
     """三个阶段的时长占比（%）。"""
     charge = find_event(events, "charge")
     de = find_event(events, "dryEnd")
     fc = find_event(events, "firstCrack")
     drop = find_event(events, "drop")
-    if not charge or not de or not fc or not drop or not total_seconds:
-        return {"drying": 0, "maillard": 0, "development": 0}
+    development = development_seconds(events, manual)
+    if not charge or not de or not drop or development is None or not total_seconds:
+        return {"drying": 0, "maillard": 0, "development": js_to_fixed(development / total_seconds * 100, 1) if development is not None and total_seconds else 0}
 
     def pct(v: float) -> float:
         return js_to_fixed((v / total_seconds) * 100, 1)
 
     return {
         "drying": pct(de["atSecond"] - charge["atSecond"]),
-        "maillard": pct(fc["atSecond"] - de["atSecond"]),
-        "development": pct(drop["atSecond"] - fc["atSecond"]),
+        "maillard": pct(max(0, (fc["atSecond"] if fc else drop["atSecond"] - development) - de["atSecond"])),
+        "development": pct(development),
     }
 
 
@@ -124,8 +133,8 @@ def compute_roast_metrics(batch: Dict[str, Any]) -> Dict[str, Any]:
         "weightLossPercent": compute_weight_loss(
             batch["greenGrams"], batch["outGrams"]
         ),
-        "dtrPercent": compute_dtr(batch["events"], batch["totalSeconds"]),
-        "phaseRatio": compute_phase_ratio(batch["events"], batch["totalSeconds"]),
+        "dtrPercent": compute_dtr(batch["events"], batch["totalSeconds"], batch.get("developmentSeconds")),
+        "phaseRatio": compute_phase_ratio(batch["events"], batch["totalSeconds"], batch.get("developmentSeconds")),
     }
 
 
@@ -209,6 +218,8 @@ _EVENT_PATTERNS: List[Tuple[re.Pattern, str]] = [
     (re.compile(r"charge", re.I), "charge"),
     (re.compile(r"turning\s*point|tp\b", re.I), "turningPoint"),
     (re.compile(r"dry\s*end|de\b", re.I), "dryEnd"),
+    (re.compile(r"first\s*crack\s*dense|dense\s*first\s*crack|\bfcd\b", re.I), "firstCrackDense"),
+    (re.compile(r"second\s*crack|\bsc\b", re.I), "secondCrack"),
     (re.compile(r"first\s*crack|\bfc\b", re.I), "firstCrack"),
     (re.compile(r"drop", re.I), "drop"),
 ]

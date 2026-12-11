@@ -119,20 +119,34 @@ export interface UploadTarget {
   headers?: Record<string, string>
 }
 
+/** 库存与归档需要完整记录，逐页读取，避免只计算最近一页。 */
+async function allRecords<T>(url: string, params: RequestOptions['params'] = {}) {
+  const items: T[] = []
+  let cursor: string | null | undefined
+  do {
+    const page = await client.get<{ items: T[]; pagination?: { nextCursor?: string | null } }>(url,
+      { ...params, limit: 100, cursor: cursor ?? undefined })
+    items.push(...page.items)
+    cursor = page.pagination?.nextCursor
+  } while (cursor)
+  return { items }
+}
+
 export const api = {
   /* 元数据 */
   methods: () => client.get<MethodList>('/methods'),
   flavorWheel: () => client.get<FlavorWheel>('/flavor-wheel'),
+  updateFlavorWheel: (categories: FlavorCategory[]) => client.patch<FlavorWheel>('/flavor-wheel', { categories }),
 
   /* 豆子 */
-  listBeans: () => client.get<BeanList>('/beans'),
-  listNewestBeans: () => client.get<BeanList>('/beans', { sort: '-createdAt' }),
+  listBeans: () => allRecords<Bean>('/beans'),
+  listNewestBeans: () => allRecords<Bean>('/beans', { sort: '-createdAt' }),
   getBean: (id: string) => client.get<Bean>(`/beans/${id}`),
   createBean: (data: Partial<Bean>) => client.post<Bean>('/beans', data),
   updateBean: (id: string, data: Partial<Bean>) => client.patch<Bean>(`/beans/${id}`, data),
   deleteBean: (id: string) => client.del<{ ok: boolean }>(`/beans/${id}`),
-  beanBrews: (id: string) => client.get<BrewList>(`/beans/${id}/brews`),
-  beanRoasts: (id: string) => client.get<RoastList>(`/beans/${id}/roasts`),
+  beanBrews: (id: string) => allRecords<BrewRecord>(`/beans/${id}/brews`),
+  beanRoasts: (id: string) => allRecords<RoastBatch>(`/beans/${id}/roasts`),
 
   /* 养豆事件 */
   listRestEvents: (beanId: string) =>
@@ -162,6 +176,7 @@ export const api = {
   /* 冲煮 */
   listBrews: (params?: { method?: string; beanId?: string; from?: string; to?: string; limit?: number; cursor?: string }) =>
     client.get<BrewList>('/brews', params),
+  listAllBrews: () => allRecords<BrewRecord>('/brews'),
   getBrew: (id: string) => client.get<BrewRecord>(`/brews/${id}`),
   createBrew: (data: Partial<BrewRecord>) => client.post<BrewRecord>('/brews', data),
   updateBrew: (id: string, data: Partial<BrewRecord>) => client.patch<BrewRecord>(`/brews/${id}`, data),
@@ -191,9 +206,9 @@ export const api = {
   deleteRecipe: (id: string) => client.del<{ ok: boolean }>(`/recipes/${encodeURIComponent(id)}`),
 
   /* 烘豆 */
-  listRoasts: () => client.get<RoastList>('/roasts'),
+  listRoasts: () => allRecords<RoastBatch>('/roasts'),
   getRoast: (id: string) => client.get<RoastBatch>(`/roasts/${id}`),
-  deleteRoast: (id: string) => client.del<{ ok: boolean }>(`/roasts/${id}`),
+  deleteRoast: (id: string, cascade = false) => client.del<{ ok: boolean }>(`/roasts/${id}`, cascade ? { cascade: true } : undefined),
   // 请求体的 curve 是采样点数组（与读取时的对象形态不同）—— 见 RoastBatchPayload
   createRoast: (data: RoastBatchPayload) => client.post<RoastBatch>('/roasts', data),
   updateRoast: (id: string, data: Partial<RoastBatchPayload>) =>

@@ -51,9 +51,9 @@ def _apply_fields(bean: Bean, data: Dict[str, Any]) -> None:
     if "roastDate" in data:
         bean.roast_date = parse_date(data.get("roastDate"), name="roastDate")
     if "weightGrams" in data:
-        bean.weight_grams = int(data.get("weightGrams") or 0)
+        bean.weight_grams = float(data.get("weightGrams") or 0)
     if "remainingGrams" in data:
-        bean.remaining_grams = int(data.get("remainingGrams") or 0)
+        bean.remaining_grams = float(data.get("remainingGrams") or 0)
     if "flavorGuidance" in data:
         bean.flavor_guidance = data.get("flavorGuidance") or []
     if "tags" in data:
@@ -144,7 +144,7 @@ def _validate_bean_kind(bean: Bean, data: Dict[str, Any]) -> None:
 def _validate_bean_quantity(bean: Bean, data: Dict[str, Any]) -> None:
     """购入克数校验：新购入批次的重量必须大于零。"""
     if "weightGrams" in data:
-        grams = int(data.get("weightGrams") or 0)
+        grams = float(data.get("weightGrams") or 0)
         if grams <= 0:
             raise ValidationFailed(
                 "购入克数必须大于零", details={"weightGrams": grams}, field="weightGrams"

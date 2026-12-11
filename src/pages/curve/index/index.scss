@@ -122,6 +122,9 @@
   font-size: var(--fs-sm);
   font-weight: 600;
 }
+.curve-metrics--four { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--sp-3); }
+.curve-metrics--four .curve-metrics__item { border-left: 0; }
+.curve-metrics--four .curve-metrics__item:nth-child(even) { border-left: 1px solid var(--line); }
 
 .curve-page .segmented {
   display: flex;

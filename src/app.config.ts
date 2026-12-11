@@ -22,7 +22,8 @@ export default defineAppConfig({
     'pages/equipment/edit/index',
     'pages/curve/index/index',
     'pages/settings/index',
-    'pages/settings/bean-vision/index'
+    'pages/settings/bean-vision/index',
+    'pages/settings/flavors/index'
   ],
   window: {
     backgroundTextStyle: 'dark',

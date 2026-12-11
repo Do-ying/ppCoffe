@@ -188,3 +188,11 @@
 .peak-summary__actions .btn { width: auto; flex: 1; margin: 0; min-height: 44PX; border-radius: var(--r-lg); }
 .peak-summary__actions .btn--ghost { background: var(--surface); color: var(--signal); border-color: var(--signal-dim); }
 .peak-summary__actions .btn--primary { flex: 1.35; }
+.peak-card { margin-bottom: var(--sp-3); }
+.peak-card__setting { margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.peak-card__setting-row { display: flex; align-items: center; gap: var(--sp-2); }
+.peak-card__copy { flex: 1; min-width: 0; }
+.peak-card__title, .peak-card__value { display: block; }
+.peak-card__title { font-size: var(--fs-sm); font-weight: 600; }
+.peak-card__value { margin-top: 4rpx; font-size: var(--fs-xs); }
+.peak-card__edit { flex: 0 0 auto; width: auto; min-width: 44PX; min-height: 44PX; margin: 0; }
