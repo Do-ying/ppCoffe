@@ -99,14 +99,13 @@ export default function BeanEditPage() {
   const [purchaseCost, setPurchaseCost] = useState('')
   /** 封面图：保存前先上传，拿到对象键后再随表单提交 */
   const [pickedCover, setPickedCover] = useState<PickedImage>()
-  const [uploadedCover, setUploadedCover] = useState<{ objectKey: string; url: string }>()
   const [removeExistingCover, setRemoveExistingCover] = useState(false)
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const coverUrl = pickedCover?.path ?? (removeExistingCover ? null : existing?.imageUrl)
   const process = chosenProcess === undefined ? 'washed' : chosenProcess
   const roastLevel = roastChoice === undefined ? 'light' : roastChoice
-  const kind = roastingEnabled ? chosenKind : existing?.kind ?? 'purchased_roasted'
+  const kind = roastingEnabled && !existing?.kindLocked ? chosenKind : existing?.kind ?? 'purchased_roasted'
   const catalogPresets = [
     ...(library?.items ?? []).filter(bean => bean.id !== id).map(preset => ({ key: `bean:${preset.id}`, preset })),
     ...BEAN_PRESETS.map((preset, index) => ({ key: `preset:${index}`, preset }))
@@ -150,7 +149,6 @@ export default function BeanEditPage() {
       const [picked] = await pickImages(1)
       if (picked) {
         setPickedCover(picked)
-        setUploadedCover(undefined)
       }
     } catch (error) {
       void Taro.showToast({ title: error instanceof Error ? error.message : '无法读取图片', icon: 'none' })
@@ -214,7 +212,7 @@ export default function BeanEditPage() {
       if (!image) return
       Taro.showLoading({ title: '正在识别豆卡', mask: true })
       const reading = await recognizeBeanCard(config, image)
-      setCardReading(roastingEnabled ? reading : { ...reading, kind: undefined })
+      setCardReading(roastingEnabled && !existing?.kindLocked ? reading : { ...reading, kind: undefined })
       if (!roastingEnabled && reading.kind === 'green' && kind !== 'green') {
         message = '识别到生豆。如需按生豆录入，请先开启烘豆功能。'
       }
@@ -280,7 +278,6 @@ export default function BeanEditPage() {
 
   const removeCover = () => {
     setPickedCover(undefined)
-    setUploadedCover(undefined)
     setRemoveExistingCover(true)
   }
 
@@ -350,23 +347,27 @@ export default function BeanEditPage() {
       flavorGuidance
     }
     setSaving(true)
+    let newImageKey: string | undefined
     try {
       if (pickedCover) {
-        const uploaded = uploadedCover ?? await uploadCoverImage('bean', pickedCover.path, pickedCover.size)
-        setUploadedCover(uploaded)
-        payload.sourceFileKey = uploaded.objectKey
+        const uploaded = await uploadCoverImage('bean', pickedCover.path, pickedCover.size)
+        newImageKey = uploaded.objectKey
+        payload.sourceFileKey = newImageKey
+        payload.imageUrl = null
       } else if (removeExistingCover) {
         payload.sourceFileKey = null
         payload.imageUrl = null
       }
       if (id) await api.updateBean(id, payload)
       else await api.createBean(payload)
+      newImageKey = undefined
       void queryClient.invalidateQueries({ queryKey: ['beans'] })
       void queryClient.invalidateQueries({ queryKey: ['bean', id] })
       void queryClient.invalidateQueries({ queryKey: ['summary'] })
       Taro.showToast({ title: '已保存', icon: 'success' })
       await Taro.navigateBack()
     } catch (e: unknown) {
+      if (newImageKey) void api.deleteUpload(newImageKey).catch(() => {})
       const message = e instanceof Error ? e.message : '保存失败'
       Taro.showToast({ title: message, icon: 'none' })
     } finally {
@@ -444,7 +445,9 @@ export default function BeanEditPage() {
 
         {roastingEnabled && <View className="block">
           <Text className="section-title">豆子类型</Text>
-          <ChoiceGrid label="豆子类型" value={kind} options={KIND_OPTIONS} onChange={setKind} />
+          {existing?.kindLocked && kind
+            ? <Text className="param__hint mute">{KIND_LABELS[kind]} · 已有冲煮、烘焙或养豆记录，不能更改类型</Text>
+            : <ChoiceGrid label="豆子类型" value={kind} options={KIND_OPTIONS} onChange={setKind} />}
           {id && !kind && <Text className="param__hint warn">这支豆子还没有确认类型，确认后才能记录冲煮与烘焙</Text>}
         </View>}
 

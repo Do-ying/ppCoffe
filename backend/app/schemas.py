@@ -362,6 +362,8 @@ class EquipmentCreateSchema(BaseSchema):
     name = fields.String(required=True)
     brand = fields.String(required=False, allow_none=True)
     model = fields.String(required=False, allow_none=True)
+    imageKey = fields.String(required=False, allow_none=True, validate=validate.Length(max=512))
+    imageUrl = fields.String(required=False, allow_none=True)
     notes = fields.String(required=False, allow_none=True)
 
 
@@ -375,6 +377,8 @@ class EquipmentUpdateSchema(BaseSchema):
     name = fields.String(required=False)
     brand = fields.String(required=False, allow_none=True)
     model = fields.String(required=False, allow_none=True)
+    imageKey = fields.String(required=False, allow_none=True, validate=validate.Length(max=512))
+    imageUrl = fields.String(required=False, allow_none=True)
     notes = fields.String(required=False, allow_none=True)
 
 
@@ -416,7 +420,7 @@ class PresignSchema(BaseSchema):
     contentType = fields.String(required=False, allow_none=True)
     sizeBytes = fields.Integer(required=False, allow_none=True)
     #: 用途前缀：brew（冲煮附图）/ roast（烘焙记录）/ bean（豆子封面）
-    purpose = fields.String(required=False, validate=validate.OneOf(["brew", "roast", "bean"]))
+    purpose = fields.String(required=False, validate=validate.OneOf(["brew", "roast", "bean", "equipment"]))
 
 
 class UploadCreateSchema(BaseSchema):

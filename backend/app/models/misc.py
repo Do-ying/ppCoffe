@@ -37,6 +37,8 @@ class Equipment(Base, TimestampMixin):
     brand: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, comment="品牌")
     model: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, comment="型号")
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True, comment="刻度基准/备注")
+    image_key: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    image_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_preset: Mapped[bool] = mapped_column(default=False, nullable=False, comment="是否内置预设")
 
     def to_dict(self) -> Dict[str, Any]:
@@ -47,6 +49,12 @@ class Equipment(Base, TimestampMixin):
             "createdAt": to_iso(self.created_at),
             "updatedAt": to_iso(self.updated_at),
         }
+        if self.image_key:
+            from .bean import Bean
+            data["imageKey"] = self.image_key
+            data["imageUrl"] = Bean._fresh_image_url(self.image_key) or self.image_url
+        elif self.image_url:
+            data["imageUrl"] = self.image_url
         if self.brand:
             data["brand"] = self.brand
         if self.model:

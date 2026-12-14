@@ -1,63 +1,33 @@
 import Taro from '@tarojs/taro'
 import type { BrewImage } from '../domain/types'
-import { api, isBrowserMode, isCloudMode, isLocalMode, isMockMode } from './index'
-import { compressImageToDataUri, guessExtension, pickImages, readImageAsDataUri } from '../platform/image'
+import { api, isBrowserMode, isCloudMode, isLocalMode } from './index'
+import { compressImageToDataUri, pickImages, readImageAsDataUri } from '../platform/image'
 
-/**
- * 图片上传
- *
- * real  ：向后端申请 MinIO 预签名直传地址，前端 PUT 直传对象存储
- * mock  ：读取为 data URI 直接内联返回，保证无后端也能演示
- * cloud ：云服务未接登录，对象存储不可用 —— 客户端压缩后内联存进云数据库，
- *         记录里只留 objectKey，读取时按 objectKey 换 URL（见 services/cloud）
- */
-
-export interface PresignResult {
-  /** MinIO 对象键 */
-  objectKey: string
-  /** 预签名 PUT 地址 */
-  uploadUrl: string
-  /** 访问用的 URL（公开读或签名读） */
-  publicUrl: string
-  headers?: Record<string, string>
+/** 草稿仅保存压缩后的预览，确认保存记录时才写入照片。 */
+async function prepareBrewImage(filePath: string): Promise<BrewImage> {
+  const url = isLocalMode && filePath.startsWith('data:image/jpeg;base64,')
+    ? filePath : await compressImageToDataUri(filePath)
+  const format = /^data:image\/(jpeg|png|webp|gif);base64,/.exec(url)
+  if (!format) throw new Error('请选择 JPG、PNG、WebP 或 GIF 图片')
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  const extension = format[1] === 'jpeg' ? 'jpg' : format[1]
+  const padding = url.endsWith('==') ? 2 : url.endsWith('=') ? 1 : 0
+  const sizeBytes = Math.floor((url.length - format[0].length) * 3 / 4) - padding
+  return { id, objectKey: `brew/${id}.${extension}`, url, sizeBytes }
 }
 
-/** 上传一张冲煮记录附图 */
-export async function uploadBrewImage(filePath: string, sizeBytes = 0): Promise<BrewImage> {
-  const filename = `brew/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${guessExtension(
-    filePath
-  )}`
-
-  if (isMockMode) {
-    const dataUri = await readImageAsDataUri(filePath)
-    return api.createUpload({ filename, dataUri, sizeBytes })
-  }
-
-  if (isCloudMode || isLocalMode || isBrowserMode) {
-    const dataUri = isLocalMode && filePath.startsWith('data:image/jpeg;base64,')
-      ? filePath : await compressImageToDataUri(filePath)
-    return api.createUpload({ filename, dataUri, sizeBytes })
-  }
-
-  const presign = await api.presignUpload({ filename, contentType: 'image/jpeg', sizeBytes })
-
-  await Taro.uploadFile({
-    url: presign.uploadUrl,
-    filePath,
-    name: 'file',
-    header: presign.headers || {},
-    success: res => {
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw new Error(`上传失败（${res.statusCode}）`)
-      }
+export async function saveWithBrewPhotos<T>(drafts: BrewImage[], save: (images: BrewImage[]) => Promise<T>) {
+  const uploaded: BrewImage[] = []
+  try {
+    for (const photo of drafts) {
+      uploaded.push(await api.createUpload({
+        filename: photo.objectKey, dataUri: photo.url, sizeBytes: photo.sizeBytes, purpose: 'brew'
+      }))
     }
-  })
-
-  return {
-    id: `img_${Date.now()}`,
-    objectKey: presign.objectKey,
-    url: presign.publicUrl,
-    sizeBytes
+    return await save(uploaded)
+  } catch (error) {
+    await Promise.all(uploaded.map(photo => api.deleteUpload(photo.objectKey).catch(() => {})))
+    throw error
   }
 }
 
@@ -71,15 +41,18 @@ export async function selectBrewPhotos(alreadyAttached: number): Promise<BrewIma
   const selected = await pickImages(MAX_BREW_PHOTOS - alreadyAttached)
   if (!selected.length) return []
   const uploaded: BrewImage[] = []
-  Taro.showLoading({ title: '正在保存照片', mask: true })
+  Taro.showLoading({ title: '正在读取照片', mask: true })
   try {
-    for (const image of selected) uploaded.push(await uploadBrewImage(image.path, image.size))
+    for (const image of selected) uploaded.push(await prepareBrewImage(image.path))
     return uploaded
   } catch (error) {
     if (!uploaded.length) throw error
-    void Taro.showToast({ title: `仅保存了 ${uploaded.length} 张照片`, icon: 'none' })
+    void Taro.showToast({ title: `仅读取了 ${uploaded.length} 张照片`, icon: 'none' })
     return uploaded
   } finally {
+    for (const image of selected) {
+      if (image.path.startsWith('blob:')) URL.revokeObjectURL(image.path)
+    }
     Taro.hideLoading()
   }
 }

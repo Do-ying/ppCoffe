@@ -6,7 +6,8 @@ import { useQuery } from '@tanstack/react-query'
 import { clockText } from '../../../domain/brewGuide'
 import { METHOD_MAP, calcRatio, validateParams } from '../../../domain/methods'
 import { useBrewDraft } from '../../../store/useBrewDraft'
-import { api } from '../../../services'
+import { api, isBrowserMode, isLocalMode, isMockMode } from '../../../services'
+import { roastedStock } from '../../../domain/stock'
 import { NumberControl, DurationControl } from '../../../components/parameter-control'
 
 import './index.scss'
@@ -25,6 +26,26 @@ export default function ParamsPage() {
   })
 
   const equipment = equipmentList?.items ?? []
+  const checkStock = (isBrowserMode || isLocalMode || isMockMode) && !!draft.beanId
+  const { data: bean, isError: beanError } = useQuery({
+    queryKey: ['bean', draft.beanId], queryFn: () => api.getBean(draft.beanId!),
+    enabled: checkStock && !draft.roastBatchId
+  })
+  const { data: roast, isError: roastError } = useQuery({
+    queryKey: ['roast', draft.roastBatchId], queryFn: () => api.getRoast(draft.roastBatchId!),
+    enabled: checkStock && !!draft.roastBatchId
+  })
+  const { data: brews, isError: brewsError } = useQuery({
+    queryKey: ['beanBrews', draft.beanId], queryFn: () => api.beanBrews(draft.beanId!),
+    enabled: checkStock && !!draft.roastBatchId
+  })
+  const available = draft.roastBatchId
+    ? roast && brews && roastedStock(roast, brews.items)
+    : bean?.remainingGrams
+  const stockError = draft.roastBatchId ? roastError || brewsError : beanError
+  const stockNotice = !checkStock ? '' : stockError ? '库存读取失败，请重新选豆'
+    : available == null ? '正在核对库存…'
+    : draft.params.doseGrams > available ? `库存不足，仅剩 ${available} g，请调整粉量或重新选豆` : ''
   const selectedEquipment = equipment.filter(item => draft.equipmentIds.includes(item.id))
   const selectedGrinder = selectedEquipment.find(item => item.type === 'grinder')
 
@@ -184,8 +205,9 @@ export default function ParamsPage() {
           </View>
         )}
         <ActionBar>
-          {!ready && <Text className="warn">{blocking ? `${blocking.label}超出允许范围` : '请检查冲煮参数'}</Text>}
-          <Button className="btn btn--primary" disabled={!ready}
+          {stockNotice ? <Text className="warn">{stockNotice}</Text>
+            : !ready && <Text className="warn">{blocking ? `${blocking.label}超出允许范围` : '请检查冲煮参数'}</Text>}
+          <Button className="btn btn--primary" disabled={!ready || !!stockNotice}
             onClick={() => Taro.navigateTo({ url: '/pages/brew/timer/index' })}>开始冲煮</Button>
         </ActionBar>
       </View>

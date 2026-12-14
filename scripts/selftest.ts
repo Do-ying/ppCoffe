@@ -19,6 +19,8 @@ import { parseBeanCard } from '../src/domain/beanCard.ts'
 import { peakDates, restStageInfo, validPeakWindow } from '../src/domain/rest.ts'
 import { finishedBean, roastedStock } from '../src/domain/stock.ts'
 import type { Bean, BrewRecord, RoastBatch, RoastEvent } from '../src/domain/types.ts'
+import { createCoffeeHandler, type CoffeeData } from '../src/mock/db.ts'
+import { readBackup } from '../src/services/browserBackup.ts'
 
 let passed = 0
 function test(name, fn) {
@@ -471,5 +473,125 @@ test('可编辑词库允许分支停在任意一层，识别、命名、颜色�
   assert.throws(() => validateFlavorCategories([]), /至少保留/)
   assert.throws(() => validateFlavorCategories([{ ...categories[0], color: 'red' }]), /颜色/)
 })
+
+console.log('\n[6] 离线 App 和网页本地数据')
+
+function localRecords() {
+  const db: CoffeeData = { beans: [], brews: [], roasts: [], restEvents: [], equipment: [], uploads: [] }
+  let sequence = 0
+  const { request } = createCoffeeHandler(db, prefix => prefix + (++sequence))
+  const createBean = (kind = 'purchased_roasted') => request<Bean>({ method: 'POST', url: '/beans',
+    data: { kind, name: '测试豆', origin: { country: '中国' }, weightGrams: 30.5 } })
+  const brew = (beanId: string, doseGrams: number, roastBatchId?: string) =>
+    request<BrewRecord>({ method: 'POST', url: '/brews', data: { beanId, roastBatchId, method: 'pour_over_v60',
+      params: { doseGrams }, flavor: { overall: 7 } } })
+  return { db, request, createBean, brew }
+}
+
+test('成品豆创建与改量均检查库存，盘点后更正不重复扣减', () => {
+  const { db, request, createBean, brew } = localRecords()
+  const { id } = createBean()
+  const url = '/beans/' + id
+  const first = brew(id, 15.5)
+  const edit = (doseGrams: number) => request({ method: 'PATCH', url: '/brews/' + first.id, data: { params: { doseGrams } } })
+  assert.throws(() => brew(id, 15.1), /库存不足/)
+  assert.throws(() => brew(id, 0), /粉量/)
+  assert.throws(() => request({ method: 'PATCH', url, data: { kind: 'green' } }), /不能更改/)
+  assert.equal(request<Bean>({ url }).remainingGrams, 15)
+  request({ method: 'PATCH', url, data: { remainingGrams: 5 } })
+  assert.throws(() => edit(20.6), /库存不足/)
+  assert.equal(db.brews[0].params.doseGrams, 15.5)
+  edit(20.5)
+  assert.equal(request<Bean>({ url }).remainingGrams, 0)
+  assert.throws(() => brew(id, 0.1), /库存不足/)
+  request({ url: '/brews/' + first.id, method: 'DELETE' })
+  assert.equal(request<Bean>({ url }).remainingGrams, 20.5)
+})
+
+test('逐炉扣减，跨豆关联、超量更正和重复提交不会破坏库存', () => {
+  const { db, request, createBean, brew } = localRecords()
+  const { id } = createBean('green')
+  const other = createBean('green')
+  const roast = (submissionId: string) => request<RoastBatch>({ url: '/roasts', method: 'POST', data: {
+    beanId: id, submissionId, greenGrams: 15.2, outGrams: 13.1, totalSeconds: 500,
+    events: [{ type: 'drop', atSecond: 500 }], roastDate: '2026-11-01' } })
+  const batch = roast('a')
+  roast('a')
+  roast('b')
+  assert.equal(db.roasts.length, 2)
+  assert.throws(() => roast('c'), /生豆用量/)
+  assert.throws(() => brew(other.id, 1, batch.id), /炉次/)
+  brew(id, 13, batch.id)
+  brew(id, 0.1, batch.id)
+  assert.throws(() => brew(id, 0.1, batch.id), /库存不足/)
+  assert.throws(() => request({ url: '/roasts/' + batch.id, method: 'PATCH', data: { outGrams: 13 } }), /已用粉量/)
+  assert.throws(() => request({ url: '/beans/' + id, method: 'PATCH', data: { weightGrams: 30 } }), /已使用/)
+  request({ url: '/beans/' + id + '/rest-events', method: 'POST', data: { roastBatchId: batch.id, type: 'opened' } })
+  assert.throws(() => request({ url: '/roasts/' + batch.id, method: 'DELETE' }), /关联/)
+  request({ url: '/beans/' + id, method: 'DELETE' })
+  assert.deepEqual([db.beans.length, db.brews.length, db.roasts.length, db.restEvents.length], [1, 0, 0, 0])
+  assert.equal(db.beans[0].id, other.id)
+})
+
+test('只有养豆记录也锁定类型，历史未记账冲煮不会重复扣减', () => {
+  const { db, request, createBean, brew } = localRecords()
+  const { id } = createBean()
+  const url = '/beans/' + id
+  request({ url: url + '/rest-events', method: 'POST', data: { type: 'opened' } })
+  assert.equal(request<Bean>({ url }).kindLocked, true)
+  assert.throws(() => request({ url, method: 'PATCH', data: { kind: 'green' } }), /不能更改/)
+  brew(id, 15)
+  delete db.brews[0].stockTracked
+  brew(id, 30.5)
+  assert.equal(request<Bean>({ url }).remainingGrams, 0)
+})
+
+test('共享照片保留至最后一个引用删除，清理跳过近期上传', () => {
+  const { request, db, createBean } = localRecords()
+  const upload = (name: string) => request<{ objectKey: string }>({ method: 'POST', url: '/uploads',
+    data: { filename: 'bean/' + name + '.jpg', dataUri: 'ppcoffe-file:bean/' + name + '.jpg' } }).objectKey
+  const shared = upload('1600000000000-shared')
+  const replacement = upload('1600000000000-new')
+  const bean = '/beans/' + createBean().id
+  const cover = (sourceFileKey: string) => request({ method: 'PATCH', url: bean, data: { sourceFileKey } })
+  cover(shared)
+  const item = request<{ id: string }>({ method: 'POST', url: '/equipment',
+    data: { type: 'grinder', name: '磨豆机', imageKey: shared } })
+  cover(replacement)
+  assert.throws(() => request({ method: 'DELETE', url: '/uploads', params: { objectKey: shared } }), /使用中/)
+  request({ method: 'DELETE', url: '/equipment/' + item.id })
+  assert.deepEqual(db.uploads.map(u => u.objectKey), [replacement])
+  upload('1600000000000-orphan')
+  const recent = upload(Date.now() + '-recent')
+  assert.deepEqual(request({ method: 'POST', url: '/uploads/cleanup' }), { count: 1 })
+  request({ method: 'DELETE', url: bean })
+  assert.deepEqual(db.uploads.map(u => u.objectKey), [recent])
+})
+
+{
+  const { db, createBean, brew } = localRecords()
+  const bean = createBean()
+  brew(bean.id, 10)
+  const read = (backup: unknown) => readBackup({ text: async () => JSON.stringify(backup) } as File)
+  const backup = { format: 'ppcoffe-browser-v1', data: db, images: [] }
+  const exported = { version: 1, data: db }
+  const settings = { theme: 'dark', roasting: true, quickMethods: ['espresso'],
+    peakWindows: { defaultWindow: { startDay: 1, endDay: 10 }, beanWindows: { [bean.id]: { startDay: 2, endDay: 7 } } } }
+  assert.deepEqual((await read({ ...backup, settings })).settings, settings)
+  await assert.rejects(read({ ...backup, settings: { ...settings, peakWindows: {} } }), /偏好/)
+  await assert.rejects(read({ ...backup, images: [{ key: 'bean/a.jpg', data: 'data:image/jpeg;base64,' }] }), /照片格式/)
+  for (const input of [backup, exported, { ok: true, data: exported }]) {
+    const pending = await read(input)
+    assert.equal(pending.data.brews[0].beanId, bean.id)
+  }
+  await assert.rejects(read({ ...backup, data: localRecords().db }), /没有可恢复/)
+  await assert.rejects(read({ ...backup, data: { ...db, beans: [bean, bean] } }), /重复/)
+  await assert.rejects(read({ ...backup, data: { ...db, beans: [] } }), /所属豆子/)
+  await assert.rejects(read({ ...backup, data: { ...db, beans: [{ ...bean, sourceFileKey: 'missing.jpg' }] } }), /缺少关联照片/)
+  db.brews[0].roastBatchId = 'missing'
+  await assert.rejects(read(backup), /炉次/)
+  passed++
+  console.log('  ✓ 网页备份兼容两种导出，拦截空备份、重复编号、缺失照片及无效关联')
+}
 
 console.log(`\n${passed} 项断言通过\n`)

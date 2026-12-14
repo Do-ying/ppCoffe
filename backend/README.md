@@ -132,10 +132,9 @@ npm run dump:metadata        # → backend/app/seed/methods.json + flavor_wheel.
 
 ### 5. 对象存储可插拔
 
-前端不绑定任何存储实现，只消费后端下发的 `objectKey` / `uploadUrl` / `publicUrl`：
+前端通过 `POST /uploads` 提交包含图片 data URI 的 JSON。服务端根据 `STORAGE_DRIVER` 写入 MinIO 或本地目录，返回 `objectKey` 和 `url`。支持原始 PUT 的客户端也可以使用预签名直传。
 
-* `STORAGE_DRIVER=minio` —— 生产，预签名 PUT 直传，图片流量不经过 API
-* `STORAGE_DRIVER=local` —— 本地兜底，写 `backend/var/uploads/`，直传链路照样跑通
+升级既有数据库时先备份数据库和图片，再执行 `python manage.py migrate` 补齐器具封面的 `image_key` 和 `image_url` 字段。
 
 ### 6. Redis 可选
 

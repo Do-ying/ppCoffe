@@ -30,6 +30,7 @@ from ..security import current_user, ensure_owner
 from ..services.validation import assert_roast_quantity, lock_bean_for_stock
 from .brews import validate_brew_source
 from .helpers import json_body, parse_date, parse_datetime, scope
+from .uploads import validate_image_key
 from .rest_events import validate_rest_placement
 
 bp = Blueprint("data", __name__)
@@ -219,9 +220,7 @@ def import_data():
         if kind != "green" and item.get("roastDate"):
             bean.roast_date = parse_date(item["roastDate"], name="roastDate")
         if key := item.get("sourceFileKey"):
-            from .beans import _validate_source_file_key
-
-            _validate_source_file_key({"sourceFileKey": key})
+            validate_image_key(key, "sourceFileKey")
             bean.source_file_key = key
         db.session.add(bean)
         restored_beans[bean.id] = bean
@@ -229,6 +228,7 @@ def import_data():
     db.session.flush()
 
     for item in body.get("equipment") or []:
+        validate_image_key(item.get("imageKey"), "imageKey")
         db.session.add(
             Equipment(
                 id=item.get("id") or new_id("eq"),
@@ -237,6 +237,8 @@ def import_data():
                 name=item.get("name") or "未命名器具",
                 brand=item.get("brand"),
                 model=item.get("model"),
+                image_key=item.get("imageKey"),
+                image_url=item.get("imageUrl"),
                 notes=item.get("notes"),
             )
         )
@@ -313,6 +315,10 @@ def import_data():
             if roast is None or roast.bean_id != bean_id:
                 raise ValidationFailed("烘焙批次不属于所选豆子", field="roastBatchId")
             ensure_owner(roast, user)
+        for image in item.get("images") or []:
+            if not isinstance(image, dict) or not isinstance(image.get("objectKey"), str):
+                raise ValidationFailed("冲煮照片格式有误", field="images")
+            validate_image_key(image["objectKey"], "images")
         brew = BrewRecord(
             id=item.get("id") or new_id("br"),
             user_id=user_id,

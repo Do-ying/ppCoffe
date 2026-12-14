@@ -11,6 +11,7 @@ from ..ids import new_id
 from ..models.misc import Equipment
 from ..schemas import EquipmentCreateSchema, EquipmentUpdateSchema
 from ..security import current_user, ensure_owner
+from .uploads import cleanup_images, validate_image_key
 from .helpers import page_size, paginate, parse_sort, parse_with, scope
 
 bp = Blueprint("equipment", __name__)
@@ -62,6 +63,7 @@ def list_equipment():
 def create_equipment():
     """新增器具。"""
     data = parse_with(EquipmentCreateSchema())
+    validate_image_key(data.get("imageKey"), "imageKey")
     user = current_user()
     equipment = Equipment(
         id=new_id("eq"),
@@ -70,6 +72,8 @@ def create_equipment():
         name=data["name"],
         brand=data.get("brand"),
         model=data.get("model"),
+        image_key=data.get("imageKey"),
+        image_url=data.get("imageUrl"),
         notes=data.get("notes"),
     )
     db.session.add(equipment)
@@ -88,6 +92,13 @@ def update_equipment(equipment_id: str):
     """更新器具。"""
     equipment = _get_equipment(equipment_id)
     data = parse_with(EquipmentUpdateSchema(), partial=True)
+    old_key = equipment.image_key
+    if "imageKey" in data:
+        validate_image_key(data["imageKey"], "imageKey")
+        equipment.image_key = data["imageKey"]
+        equipment.image_url = None
+    if "imageUrl" in data:
+        equipment.image_url = data["imageUrl"]
     if "type" in data:
         equipment.type = data["type"]
     if "name" in data:
@@ -99,6 +110,8 @@ def update_equipment(equipment_id: str):
     if "notes" in data:
         equipment.notes = data.get("notes")
     db.session.commit()
+    if old_key != equipment.image_key:
+        cleanup_images([old_key])
     return ok(equipment.to_dict())
 
 
@@ -108,4 +121,5 @@ def delete_equipment(equipment_id: str):
     equipment = _get_equipment(equipment_id)
     db.session.delete(equipment)
     db.session.commit()
+    cleanup_images([equipment.image_key])
     return ok({"ok": True})

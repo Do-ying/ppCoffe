@@ -70,9 +70,14 @@ export default function BeanDetailPage() {
   /** 删除豆子：后端会级联删除其下的冲煮与烘焙记录，删除前必须说清影响。 */
   const remove = async () => {
     if (!bean) return
+    if (!brews || !roasts || !restEventsData) {
+      void Taro.showToast({ title: '关联记录尚未读取完成，请稍后重试', icon: 'none' })
+      return
+    }
     const affected: string[] = []
     if (beanBrews.length) affected.push(`${beanBrews.length} 条冲煮记录`)
     if (beanRoasts.length) affected.push(`${beanRoasts.length} 个烘焙批次`)
+    if (restEvents.length) affected.push(`${restEvents.length} 条养豆记录`)
 
     const res = await Taro.showModal({
       title: '删除豆子',

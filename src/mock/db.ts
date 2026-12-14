@@ -17,7 +17,7 @@ import { recipeRequest } from '../services/recipeData'
 import type { Recipe } from '../domain/types'
 import { generateRoastCurve, computeRoastMetrics, developmentSeconds } from '../domain/curve/roast'
 import { restStageInfo, validPeakWindow } from '../domain/rest'
-import { purchasedGramsUsed, purchasedStock } from '../domain/stock'
+import { purchasedGramsUsed, purchasedStock, roastedGramsUsed, roastedStock } from '../domain/stock'
 import { paginateBrews } from '../domain/brewPagination'
 import type { RequestOptions, Transport } from '../services/http'
 
@@ -304,6 +304,19 @@ export interface CoffeeData {
   flavorCategories?: FlavorCategory[]
 }
 
+/** 上传登记本身不算引用。封面和冲煮可以共用一张照片。 */
+export function referencedPhotos(data: CoffeeData) {
+  const keys = new Set<string>()
+  function add(key?: string | null, url?: string | null) {
+    if (key) keys.add(key)
+    if (url?.startsWith('ppcoffe-file:')) keys.add(url.slice('ppcoffe-file:'.length))
+  }
+  data.beans.forEach(bean => add(bean.sourceFileKey, bean.imageUrl))
+  data.equipment.forEach(item => add(item.imageKey, item.imageUrl))
+  data.brews.forEach(brew => brew.images?.forEach(image => add(image.objectKey, image.url)))
+  return keys
+}
+
 const fixtures: CoffeeData = {
   beans: [...beanFixtures],
   brews: [...brewFixtures],
@@ -328,12 +341,67 @@ const fixtures: CoffeeData = {
 }
 
 
+function kindLocked(bean: Bean, db: CoffeeData) {
+  return !!bean.kind && [db.roasts, db.brews, db.restEvents].some(rows => rows.some(row => row.beanId === bean.id))
+}
+
+function usedGreenGrams(roasts: RoastBatch[]) {
+  return Number(roasts.filter(r => r.completed !== false && r.greenGrams > 0)
+    .reduce((sum, r) => sum + r.greenGrams, 0).toFixed(2))
+}
+
+function checkBeanStock(bean: Bean, db: CoffeeData) {
+  if (bean.kind !== 'green' && bean.kind !== 'purchased_roasted') throw new Error('请选择豆子类型')
+  if (!Number.isFinite(bean.weightGrams) || bean.weightGrams <= 0) throw new Error('购入克数须为正数')
+  if (bean.kind === 'green') {
+    if (usedGreenGrams(db.roasts.filter(r => r.beanId === bean.id)) > bean.weightGrams) {
+      throw new Error('购入克数不能小于已使用的生豆克数')
+    }
+  } else {
+    if (bean.remainingGrams != null && (!Number.isFinite(bean.remainingGrams) || bean.remainingGrams < 0)) {
+      throw new Error('剩余克数须为非负数')
+    }
+    if (purchasedStock(bean, db.brews) > bean.weightGrams) throw new Error('剩余克数不能超过购入克数，请核对库存')
+  }
+}
+
+function checkRoastStock(db: CoffeeData, roast: RoastBatch) {
+  const bean = db.beans.find(b => b.id === roast.beanId)
+  if (bean?.kind !== 'green') throw new Error('只有生豆可以烘焙')
+  if (!Number.isFinite(roast.greenGrams) || !Number.isFinite(roast.outGrams) ||
+      roast.outGrams <= 0 || roast.outGrams > roast.greenGrams) throw new Error('请核对投豆和出豆克数')
+  const others = db.roasts.filter(r => r.beanId === bean.id && r.id !== roast.id)
+  if (others.some(r => !(0 < r.outGrams && r.outGrams <= r.greenGrams))) throw new Error('请先核对历史炉次库存')
+  if (Number((usedGreenGrams(others) + roast.greenGrams).toFixed(2)) > bean.weightGrams) {
+    throw new Error('生豆用量超出购入克数')
+  }
+  if (roast.outGrams < Number(roastedGramsUsed(roast.id, db.brews).toFixed(2))) throw new Error('出豆克数不能小于该炉已用粉量')
+}
+
+function checkBrewStock(db: CoffeeData, brew: BrewRecord, previous?: BrewRecord) {
+  const bean = db.beans.find(item => item.id === brew.beanId)
+  if (!bean?.kind) throw new Error('请先确认豆子类型')
+  const dose = brew.params?.doseGrams
+  if (!Number.isFinite(dose) || dose <= 0) throw new Error('粉量须为正数')
+  // 更正用量时先排除原记录，避免重复扣减。
+  const others = previous ? db.brews.filter(item => item !== previous) : db.brews
+  let available: number
+  if (bean.kind === 'green') {
+    const roast = db.roasts.find(r => r.id === brew.roastBatchId && r.beanId === bean.id && r.completed)
+    if (!roast) throw new Error('生豆冲煮需选择已完成的烘焙炉次')
+    available = roastedStock(roast, others)
+  } else {
+    if (brew.roastBatchId) throw new Error('成品豆冲煮无需关联炉次')
+    if (!brew.stockTracked) return // 历史冲煮已包含在盘点余量中
+    available = purchasedStock(bean, others)
+  }
+  if (dose > available) throw new Error(`库存不足，仅剩 ${available} g，请调整粉量`)
+}
+
 /** 豆子响应补全：库存汇总 + 每克成本 + 养豆阶段（与后端 app/api/beans.py 的 _bean_payload 对齐）。 */
 function beanPayload(bean: Bean, db: CoffeeData): Bean {
   const roasts = db.roasts.filter(r => r.beanId === bean.id)
-  const used = Number(roasts
-    .filter(r => r.completed !== false && (r.greenGrams || 0) > 0)
-    .reduce((sum, r) => sum + (r.greenGrams || 0), 0).toFixed(2))
+  const used = usedGreenGrams(roasts)
   const purchased = bean.weightGrams || 0
   const isGreen = bean.kind === 'green'
   const pending = isGreen && (used > purchased || roasts.some(r => !(0 < r.outGrams && r.outGrams <= r.greenGrams)))
@@ -379,8 +447,26 @@ function notFound(what: string): never {
 }
 
 /** 供各端本地存储复用的业务操作。 */
-export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => string) => ({
-  request<T>(options: RequestOptions): T {
+export function createCoffeeHandler(db: CoffeeData, nextId: (prefix: string) => string, removed: string[] = []) {
+  return {
+    request<T>(options: RequestOptions): T {
+      const changePhotos = (options.method === 'PATCH' || options.method === 'DELETE') &&
+        /^\/(beans|equipment|roasts|brews)\/[^/]+$/.test(options.url)
+      const before = changePhotos ? referencedPhotos(db) : null
+      const result = execute<T>(options)
+      if (before) {
+        const after = referencedPhotos(db)
+        const unused = [...before].filter(key => !after.has(key))
+        if (unused.length) {
+          db.uploads = db.uploads.filter(upload => !unused.includes(upload.objectKey))
+          removed.push(...unused)
+        }
+      }
+      return result
+    }
+  }
+
+  function execute<T>(options: RequestOptions): T {
     const { method = 'GET', url, data, params } = options
     const body = (data ?? {}) as Record<string, any>
 
@@ -415,11 +501,22 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
           items: db.restEvents.filter(e => e.beanId === beanId).sort((a, b) => (a.occurredAt < b.occurredAt ? 1 : -1))
         } as T
       }
+      const idx = db.restEvents.findIndex(e => e.id === eventId && e.beanId === beanId)
+      if ((method === 'PATCH' || method === 'DELETE') && idx < 0) notFound('养豆事件')
+      if (method === 'POST' || method === 'PATCH') {
+        const roastId = 'roastBatchId' in body ? body.roastBatchId : db.restEvents[idx]?.roastBatchId
+        if (!bean.kind) throw new Error('请先确认豆子类型')
+        if (bean.kind === 'green' && !db.roasts.some(r => r.id === roastId && r.beanId === beanId && r.completed)) {
+          throw new Error('请选择这支豆子已完成的烘焙炉次')
+        }
+        if (bean.kind === 'purchased_roasted' && roastId) throw new Error('成品豆养豆无需关联炉次')
+      }
       if (method === 'POST') {
         const event = {
           ...body,
           id: nextId('re'),
           beanId,
+          occurredAt: body.occurredAt ?? now(),
           createdAt: now(),
           updatedAt: now()
         } as RestEvent
@@ -427,14 +524,10 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
         return event as T
       }
       if (method === 'PATCH' && eventId) {
-        const idx = db.restEvents.findIndex(e => e.id === eventId)
-        if (idx < 0) notFound('养豆事件')
-        db.restEvents[idx] = { ...db.restEvents[idx], ...body, updatedAt: now() }
+        db.restEvents[idx] = { ...db.restEvents[idx], ...body, id: eventId, beanId, updatedAt: now() }
         return db.restEvents[idx] as T
       }
       if (method === 'DELETE' && eventId) {
-        const idx = db.restEvents.findIndex(e => e.id === eventId)
-        if (idx < 0) notFound('养豆事件')
         db.restEvents.splice(idx, 1)
         return { ok: true } as T
       }
@@ -452,6 +545,7 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
         createdAt: now(),
         updatedAt: now()
       } as Bean
+      checkBeanStock(bean, db)
       db.beans.unshift(bean)
       return beanPayload(bean, db) as T
     }
@@ -459,17 +553,23 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
       const id = url.split('/')[2]
       const bean = db.beans.find(b => b.id === id)
       if (!bean) notFound('豆子')
-      return beanPayload(bean, db) as T
+      return { ...beanPayload(bean, db), kindLocked: kindLocked(bean, db) } as T
     }
     if (url.startsWith('/beans/') && method === 'PATCH') {
       const id = url.split('/')[2]
       const idx = db.beans.findIndex(b => b.id === id)
       if (idx < 0) notFound('豆子')
-      db.beans[idx] = { ...db.beans[idx], ...body, updatedAt: now() }
-      if (db.beans[idx].kind === 'purchased_roasted' && body.remainingGrams != null) {
-        db.beans[idx].stockBaseGrams = body.remainingGrams + purchasedGramsUsed(id, db.brews)
+      const previous = db.beans[idx]
+      const bean = { ...previous, ...body, id, updatedAt: now() }
+      if (bean.kind !== previous.kind && kindLocked(previous, db)) {
+        throw new Error('已有冲煮、烘焙或养豆记录，不能更改豆子类型')
       }
-      return beanPayload(db.beans[idx], db) as T
+      if (bean.kind === 'purchased_roasted' && body.remainingGrams != null) {
+        bean.stockBaseGrams = body.remainingGrams + purchasedGramsUsed(id, db.brews)
+      }
+      if ('kind' in body || 'weightGrams' in body || 'remainingGrams' in body) checkBeanStock(bean, db)
+      db.beans[idx] = bean
+      return { ...beanPayload(bean, db), kindLocked: kindLocked(bean, db) } as T
     }
     if (/^\/beans\/[^/]+$/.test(url) && method === 'DELETE') {
       const id = url.split('/')[2]
@@ -494,12 +594,6 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
       return paginateBrews(list, params?.limit, params?.cursor) as T
     }
     if (url === '/brews' && method === 'POST') {
-      const bean = db.beans.find(item => item.id === body.beanId)
-      if (!bean?.kind) throw new Error('请先确认豆子类型')
-      if (bean.kind === 'green' && !db.roasts.some(roast =>
-        roast.id === body.roastBatchId && roast.beanId === bean.id && roast.completed
-      )) throw new Error('生豆冲煮需选择已完成的烘焙炉次')
-      if (bean.kind === 'purchased_roasted' && body.roastBatchId) throw new Error('成品豆冲煮无需关联炉次')
       const methodMeta = BREW_METHODS.find(m => m.id === body.method)
       if (!methodMeta) notFound('冲煮方式')
       const brew = {
@@ -513,6 +607,7 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
         createdAt: now(),
         updatedAt: now()
       } as BrewRecord
+      checkBrewStock(db, brew)
       db.brews.unshift(brew)
       return brew as T
     }
@@ -550,9 +645,12 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
       const idx = db.brews.findIndex(b => b.id === id)
       if (idx < 0) notFound('冲煮记录')
       const brew = db.brews[idx]
-      db.brews[idx] = { ...brew, ...body, params: { ...brew.params, ...body.params },
+      const updated = { ...brew, ...body, id, params: { ...brew.params, ...body.params },
         stockTracked: brew.stockTracked, updatedAt: now() }
-      return db.brews[idx] as T
+      if (updated.beanId !== brew.beanId || updated.roastBatchId !== brew.roastBatchId ||
+          updated.params.doseGrams !== brew.params.doseGrams) checkBrewStock(db, updated, brew)
+      db.brews[idx] = updated
+      return updated as T
     }
     if (url.startsWith('/brews/') && method === 'DELETE') {
       const id = url.split('/')[2]
@@ -567,16 +665,10 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
       return { items: db.roasts } as T
     }
     if (url === '/roasts' && method === 'POST') {
-      const bean = db.beans.find(item => item.id === body.beanId)
-      if (!bean) notFound('豆子')
-      if (bean.kind !== 'green') throw new Error('只有生豆可以新增烘焙批次')
       const submissionId = body.submissionId
-      const existing = submissionId && db.roasts.find(roast =>
-        roast.beanId === bean.id && roast.id === `rb_${submissionId}`
-      )
+      const existing = submissionId && db.roasts.find(roast => roast.id === `rb_${submissionId}`)
+      if (existing && existing.beanId !== body.beanId) throw new Error('炉次编号已存在')
       if (existing) return existing as T
-      const remaining = beanPayload(bean, db).remainingGrams
-      if (remaining != null && body.greenGrams > remaining) throw new Error('生豆用量超出购入克数')
       // 请求体的 curve 是点数组，落库后读取形态是对象 —— 模拟后端的转换
       const payload = body as Partial<RoastBatch> & { curve?: RoastCurvePoint[] }
       const { curve: points, ...rest } = payload
@@ -599,6 +691,7 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
             }
           : undefined
       } as RoastBatch
+      checkRoastStock(db, roast)
       if (roast.peakWindow != null && (!roast.completed || !validPeakWindow(roast.peakWindow))) {
         throw new Error('赏味期须绑定已完成炉次，结束日不得早于开始日')
       }
@@ -630,7 +723,8 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
         db.roasts.splice(index, 1)
         return { ok: true } as T
       }
-      const roast = { ...db.roasts[index], ...body } as RoastBatch
+      const roast = { ...db.roasts[index], ...body, id } as RoastBatch
+      if (roast.beanId !== db.roasts[index].beanId) throw new Error('不能更改炉次所属豆子')
       if (Array.isArray(body.curve)) roast.curve = { ...db.roasts[index].curve, source: 'keypoint', points: body.curve, events: roast.events }
       else if (roast.curve) roast.curve = { ...roast.curve, events: roast.events }
       roast.completed = !!roast.events?.some(event => event.type === 'drop' && event.atSecond > 0) && 0 < roast.outGrams && roast.outGrams <= roast.greenGrams
@@ -640,11 +734,7 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
       if (roast.peakWindow != null && (!roast.completed || !validPeakWindow(roast.peakWindow))) {
         throw new Error('赏味期须绑定已完成炉次，结束日不得早于开始日')
       }
-      const parent = db.beans.find(bean => bean.id === roast.beanId)
-      if (parent?.kind === 'green' && body.greenGrams != null) {
-        const available = (beanPayload(parent, db).remainingGrams ?? 0) + db.roasts[index].greenGrams
-        if (Number(roast.greenGrams.toFixed(2)) > Number(available.toFixed(2))) throw new Error('生豆用量超出购入克数')
-      }
+      if ('greenGrams' in body || 'outGrams' in body || roast.completed !== db.roasts[index].completed) checkRoastStock(db, roast)
       Object.assign(roast, computeRoastMetrics(roast), { developmentSeconds: developmentSeconds(roast.events ?? [], roast.developmentSeconds) })
         if (roast.developmentSeconds != null && (!Number.isInteger(roast.developmentSeconds) || roast.developmentSeconds < 0 || roast.developmentSeconds > roast.totalSeconds)) throw new Error('发展时长不能超过总时长')
       db.roasts[index] = roast
@@ -702,8 +792,24 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
     }
     if (url === '/uploads' && method === 'DELETE') {
       const key = params?.objectKey as string | undefined
+      if (!key || referencedPhotos(db).has(key)) throw new Error('照片仍在使用中')
       db.uploads = db.uploads.filter(u => u.objectKey !== key)
       return { ok: true } as T
+    }
+
+    if (url === '/uploads/cleanup' && method === 'POST') {
+      const refs = referencedPhotos(db)
+      // 其他网页可能正在保存，跳过最近一天上传的照片。
+      const cutoff = Date.now() - 86400000
+      const previousCount = db.uploads.length
+      db.uploads = db.uploads.filter(upload => {
+        const key = upload.objectKey
+        const timestamp = /^(?:bean|brew|equipment)\/(\d{13})-/.exec(key)?.[1]
+        if (!timestamp || Number(timestamp) >= cutoff || refs.has(key)) return true
+        removed.push(key)
+        return false
+      })
+      return { count: previousCount - db.uploads.length } as T
     }
 
     // 统计
@@ -711,8 +817,9 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
       const today = now().slice(0, 10)
       const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString()
       const weekBrews = db.brews.filter(b => b.brewDate >= weekAgo)
-      const avg = weekBrews.length
-        ? weekBrews.reduce((s, b) => s + b.flavor.overall, 0) / weekBrews.length
+      const scored = weekBrews.filter(b => Number.isFinite(b.flavor?.overall))
+      const avg = scored.length
+        ? scored.reduce((s, b) => s + b.flavor.overall, 0) / scored.length
         : 0
       const byMethod: Record<string, number> = {}
       weekBrews.forEach(b => {
@@ -748,11 +855,11 @@ export const createCoffeeHandler = (db: CoffeeData, nextId: (prefix: string) => 
       message: `Mock 未实现该端点：${method} ${url}`
     })
   }
-})
+}
 
-export const createCoffeeTransport = (db: CoffeeData, nextId: (prefix: string) => string): Transport => ({
+export const createCoffeeTransport = (db: CoffeeData, nextId: (prefix: string) => string, removed?: string[]): Transport => ({
   async request<T>(options: RequestOptions): Promise<T> {
-    return createCoffeeHandler(db, nextId).request<T>(options)
+    return createCoffeeHandler(db, nextId, removed).request<T>(options)
   }
 })
 

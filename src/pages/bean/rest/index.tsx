@@ -59,7 +59,10 @@ export default function BeanRestPage() {
     setNote('')
     setRoastBatchId(presetRoastBatchId ?? '')
   }
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['restEvents', beanId] })
+  const refresh = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['restEvents', beanId] }),
+    queryClient.invalidateQueries({ queryKey: ['bean', beanId] })
+  ])
 
   const save = async () => {
     if (!bean?.kind || saving) return

@@ -33,7 +33,7 @@ final class CoffeeViewController: CAPBridgeViewController {
 }
 
 @objc(LocalStorePlugin)
-final class LocalStorePlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControllerDelegate {
+final class LocalStorePlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
     let identifier = "LocalStorePlugin"
     let jsName = "LocalStore"
     let pluginMethods: [CAPPluginMethod] = [
@@ -41,12 +41,16 @@ final class LocalStorePlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControlle
         CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pickPhotos", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "writeImage", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readImage", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "exportBackup", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "deleteImage", returnType: CAPPluginReturnPromise)
     ]
 
     private let queue = DispatchQueue(label: "com.ppcoffe.local-store")
     private let tables = ["beans", "brews", "roasts", "equipment", "uploads", "restEvents", "recipes", "flavorCategories"]
     private var photoCall: CAPPluginCall?
+    private var backupCall: CAPPluginCall?
+    private let backupFile = FileManager.default.temporaryDirectory.appendingPathComponent("ppCoffe-backup.json")
 
     private struct StoreError: LocalizedError {
         let errorDescription: String?
@@ -184,6 +188,57 @@ final class LocalStorePlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControlle
             try data.write(to: path, options: .atomic)
             return ["sizeBytes": data.count]
         }
+    }
+
+    @objc func readImage(_ call: CAPPluginCall) {
+        perform(call) {
+            let bytes = try Data(contentsOf: self.imageURL(call))
+            guard !bytes.isEmpty else { throw StoreError("备份照片为空") }
+            return ["base64": bytes.base64EncodedString()]
+        }
+    }
+
+    @objc func exportBackup(_ call: CAPPluginCall) {
+        queue.async {
+            do {
+                let bytes = Data((call.getString("chunk") ?? "").utf8)
+                if call.getBool("first") == true {
+                    try bytes.write(to: self.backupFile, options: .atomic)
+                } else {
+                    let handle = try FileHandle(forWritingTo: self.backupFile)
+                    defer { try? handle.close() }
+                    try handle.seekToEnd()
+                    try handle.write(contentsOf: bytes)
+                }
+                guard call.getBool("last") == true else { call.resolve(); return }
+                DispatchQueue.main.async {
+                    guard let controller = self.bridge?.viewController, controller.presentedViewController == nil else {
+                        try? FileManager.default.removeItem(at: self.backupFile)
+                        call.reject("暂时无法打开文件选择器")
+                        return
+                    }
+                    self.backupCall = call
+                    let picker = UIDocumentPickerViewController(forExporting: [self.backupFile], asCopy: true)
+                    picker.delegate = self
+                    controller.present(picker, animated: true)
+                }
+            } catch {
+                try? FileManager.default.removeItem(at: self.backupFile)
+                call.reject("备份文件写入失败", "LOCAL_STORAGE", error)
+            }
+        }
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        try? FileManager.default.removeItem(at: backupFile)
+        backupCall?.resolve()
+        backupCall = nil
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        try? FileManager.default.removeItem(at: backupFile)
+        backupCall?.reject("已取消导出")
+        backupCall = nil
     }
 
     @objc func deleteImage(_ call: CAPPluginCall) {

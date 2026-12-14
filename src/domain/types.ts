@@ -305,6 +305,8 @@ export interface Bean {
   notes?: string
   /** 豆子类型：成品豆 / 生豆；undefined 表示旧数据待确认类型 */
   kind?: BeanKind | null
+  /** 已有业务记录的本地豆子不能再切换类型。 */
+  kindLocked?: boolean
   /** 实付豆款（分）；undefined 表示未填写采购价，0 表示明确填了 0 元 */
   purchaseCostCents?: number | null
   /** 封面图对象键（对象存储） */

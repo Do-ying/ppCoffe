@@ -30,6 +30,7 @@ from ..models.roast import RoastBatch
 from ..schemas import BrewCreateSchema, BrewUpdateSchema, CompareBrewsSchema, DeriveCurveSchema
 from ..security import current_user, ensure_owner
 from ..services.validation import lock_bean_for_stock
+from .uploads import cleanup_images, image_keys, validate_image_key
 from .helpers import (
     page_size,
     paginate,
@@ -185,7 +186,7 @@ def list_brews():
         query = query.filter(BrewRecord.brew_date <= parse_datetime(request.args["to"], name="to"))
 
     sort_fields = parse_sort(request.args.get("sort"), SORT_FIELDS, "brewDate")
-    if len(sort_fields) == 1 and sort_fields[0][0] is BrewRecord.brew_date:
+    if not request.args.get("sort"):
         sort_fields = [(BrewRecord.brew_date, True), (BrewRecord.id, True)]
 
     rows, next_cursor, has_more = paginate(
@@ -228,6 +229,8 @@ def create_brew():
     steps = data.get("steps") or _default_steps(data["method"])
     curve_data = data.get("curve") or _build_curve(data["method"], params, steps)
 
+    for image in data.get("images", []):
+        validate_image_key(image["objectKey"], "images")
     brew = BrewRecord(
         id=new_id("br"),
         user_id=user.id if user else None,
@@ -309,14 +312,19 @@ def update_brew(brew_id: str):
         brew.notes = data.get("notes")
     if "review" in data:
         brew.review = data.get("review")
+    old_keys = image_keys(brew)
     if "images" in data:
-        brew.images = data.get("images")
+        for image in data["images"]:
+            if image["objectKey"] not in old_keys:
+                validate_image_key(image["objectKey"], "images")
+        brew.images = data["images"]
     if "brewDate" in data:
         brew.brew_date = brew_date
     if "curve" in data:
         _sync_curve(brew, data["curve"] or {})
 
     db.session.commit()
+    cleanup_images(old_keys - image_keys(brew))
 
     from ..services import cache
 
@@ -328,17 +336,10 @@ def update_brew(brew_id: str):
 def delete_brew(brew_id: str):
     """删除冲煮记录（同时删除其曲线与关联对象）。"""
     brew = _get_brew(brew_id)
-    for image in brew.images or []:
-        object_key = image.get("objectKey")
-        if object_key:
-            try:
-                from ..services.storage import get_storage
-
-                get_storage().delete_object(object_key)
-            except Exception:  # pragma: no cover - 清理失败不应阻断删除
-                pass
+    keys = image_keys(brew)
     db.session.delete(brew)
     db.session.commit()
+    cleanup_images(keys)
 
     from ..services import cache
 

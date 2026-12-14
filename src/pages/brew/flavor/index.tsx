@@ -50,7 +50,7 @@ export default function FlavorPage() {
   const setDepth = useBrewDraft(s => s.setDepth)
   const [addingImages, setAddingImages] = useState(false)
 
-  /** 选图 → 上传（存储由后端提供）→ 关联到本次记录 */
+  /** 选图后只保留在草稿，保存冲煮时再上传 */
   const addImages = async () => {
     if (addingImages) return
     setAddingImages(true)

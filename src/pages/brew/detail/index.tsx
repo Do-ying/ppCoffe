@@ -9,7 +9,7 @@ import { METHOD_MAP } from '../../../domain/methods'
 import { diagnose } from '../../../domain/diagnosis'
 import { calendarDate } from '../../../domain/rest'
 import { FLAVOR_AXIS_KEYS, type FlavorProfile } from '../../../domain/types'
-import { MAX_BREW_PHOTOS, selectBrewPhotos } from '../../../services/uploads'
+import { MAX_BREW_PHOTOS, saveWithBrewPhotos, selectBrewPhotos } from '../../../services/uploads'
 import { showSavedBrew } from '../../../platform/navigation'
 import { useBrewDraft, draftCurve } from '../../../store/useBrewDraft'
 import BrewCalendar, { brewDateLabel } from '../../../components/brew-calendar'
@@ -92,7 +92,7 @@ export default function BrewDetailPage() {
   }
 
   const diagnosis = useMemo(
-    () => (method ? diagnose(method, flavor) : null),
+    () => (method && flavor.axes ? diagnose(method, { ...flavor, defects: flavor.defects ?? [] }) : null),
     [method, flavor]
   )
 
@@ -114,7 +114,8 @@ export default function BrewDetailPage() {
       const uploaded = await selectBrewPhotos(images.length)
       if (!uploaded.length) return
       if (record) {
-        const updated = await api.updateBrew(record.id, { images: [...images, ...uploaded] })
+        const updated = await saveWithBrewPhotos(uploaded, saved =>
+          api.updateBrew(record.id, { images: [...images, ...saved] }))
         queryClient.setQueryData(['brew', record.id], updated)
         void queryClient.invalidateQueries({ queryKey: ['brews'] })
         void queryClient.invalidateQueries({ queryKey: ['beanBrews', record.beanId] })
@@ -159,7 +160,7 @@ export default function BrewDetailPage() {
     savingBrew.current = true
     setSaving(true)
     try {
-      const created = await api.createBrew({
+      const created = await saveWithBrewPhotos(draft.images, saved => api.createBrew({
         beanId: draft.beanId,
         roastBatchId: draft.roastBatchId,
         method: draft.methodId,
@@ -171,8 +172,8 @@ export default function BrewDetailPage() {
         review: draft.review,
         brewDate: timestampForDay(brewDay),
         ...(curve.meta?.guide && { curve }),
-        images: draft.images
-      })
+        images: saved
+      }))
       queryClient.setQueryData(['brew', created.id], created)
       void queryClient.invalidateQueries({ queryKey: ['brews'] })
       void queryClient.invalidateQueries({ queryKey: ['beanBrews', draft.beanId] })

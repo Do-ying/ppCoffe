@@ -1694,3 +1694,84 @@ def test_gem_color_migration_is_idempotent_and_keeps_custom_tree(client, app):
         assert _db.session.get(FlavorCategory, "fruity").payload == payload
     assert upgrade_flavor_colors([{**original[0], "color": "#123456"}])[0]["color"] == "#123456"
     assert "colorMode" not in original[0]
+
+
+def test_cursor_with_equal_times_and_nullable_dates(client):
+    from datetime import datetime
+    from app.models.misc import Equipment
+
+    same_time = datetime(2026, 11, 1, 10, 20)
+    _db.session.add_all([
+        Equipment(id=f"eq{i:03}", name="同名", type="grinder", created_at=same_time)
+        for i in range(101)
+    ])
+    _db.session.commit()
+
+    def pages(path, sort, limit):
+        cursor = None
+        ids = []
+        while True:
+            status, body = call(client, "GET", "/api/v1/" + path,
+                                query_string={"limit": limit, "sort": sort, "cursor": cursor})
+            assert status == 200, body
+            page = [row["id"] for row in body["data"]["items"]]
+            assert page and not set(page).intersection(ids)
+            ids.extend(page)
+            cursor = body["meta"]["pagination"]["nextCursor"]
+            if not cursor:
+                return ids
+
+    assert pages("equipment", "-createdAt", 100) == [f"eq{i:03}" for i in reversed(range(101))]
+    green = [_make_bean(client, {}, kind="green", roastDate=None)["id"] for _ in range(3)]
+    roasted = [_make_bean(client, {})["id"] for _ in range(3)]
+    expected = sorted(green) + sorted(roasted)
+    assert pages("beans", "roastDate", 2) == expected
+    assert pages("beans", "-roastDate", 2) == expected[::-1]
+
+
+def test_equipment_and_brew_photo_lifetime(client, app, bean_id, tmp_path, monkeypatch):
+    from app.services import storage
+
+    monkeypatch.setitem(app.config, "LOCAL_STORAGE_ROOT", str(tmp_path))
+    monkeypatch.setattr(storage, "_storage", None)
+    status, result = call(client, "POST", "/api/v1/uploads", {
+        "purpose": "equipment", "filename": "cover.jpg", "dataUri": "data:image/jpeg;base64,QUJD",
+    })
+    assert status == 201, result
+    photo = result["data"]
+    key = photo["objectKey"]
+    assert key.startswith("equipment/") and (tmp_path / key).read_bytes() == b"ABC"
+    status, result = call(client, "POST", "/api/v1/equipment", {
+        "type": "grinder", "name": "磨豆机", "imageKey": key, "imageUrl": photo["url"],
+    })
+    assert status == 201, result
+    equipment_url = "/api/v1/equipment/" + result["data"]["id"]
+    item = call(client, "GET", "/api/v1/equipment")[1]["data"]["items"][0]
+    assert item["imageKey"] == key and item["imageUrl"] == photo["url"]
+    status, result = call(client, "POST", "/api/v1/brews", {
+        "beanId": bean_id, "method": "pour_over_v60", "images": [photo],
+        "params": {"doseGrams": 15, "waterGrams": 250},
+    })
+    assert status == 201, result
+    assert result["data"]["images"][0]["url"] == photo["url"]
+    assert call(client, "PATCH", equipment_url, {"imageKey": None})[0] == 200
+    assert call(client, "DELETE", "/api/v1/uploads", query_string={"objectKey": key})[0] == 200
+    assert (tmp_path / key).exists()
+    assert call(client, "DELETE", "/api/v1/beans/" + bean_id)[0] == 200
+    assert not (tmp_path / key).exists()
+    assert call(client, "PATCH", equipment_url, {"imageKey": key})[0] == 422
+
+
+def test_migrate_equipment_preserves_records(client):
+    from sqlalchemy import text
+    from app.services.migrations import run_migrations
+
+    status, result = call(client, "POST", "/api/v1/equipment", {"type": "grinder", "name": "EK43"})
+    assert status == 201, result
+    for column in ("image_key", "image_url"):
+        _db.session.execute(text(f"ALTER TABLE equipment DROP COLUMN {column}"))
+    _db.session.commit()
+    columns = {"equipment.image_key", "equipment.image_url"}
+    assert columns.issubset(run_migrations()["addedColumns"])
+    assert columns.issubset(run_migrations()["skippedColumns"])
+    assert call(client, "GET", "/api/v1/equipment")[1]["data"]["items"][0]["name"] == "EK43"

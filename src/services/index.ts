@@ -122,12 +122,15 @@ export interface UploadTarget {
 /** 库存与归档需要完整记录，逐页读取，避免只计算最近一页。 */
 async function allRecords<T>(url: string, params: RequestOptions['params'] = {}) {
   const items: T[] = []
+  const seen = new Set<string>()
   let cursor: string | null | undefined
   do {
     const page = await client.get<{ items: T[]; pagination?: { nextCursor?: string | null } }>(url,
       { ...params, limit: 100, cursor: cursor ?? undefined })
     items.push(...page.items)
     cursor = page.pagination?.nextCursor
+    if (cursor && seen.has(cursor)) throw new Error('分页游标重复，请检查服务端版本')
+    if (cursor) seen.add(cursor)
   } while (cursor)
   return { items }
 }
@@ -188,18 +191,7 @@ export const api = {
   }) => client.post<DerivedCurve>('/brews/derive-curve', data),
   getDiagnosis: (id: string) => client.get<Diagnosis>(`/brews/${id}/diagnosis`),
 
-  async listRecipes(method: string) {
-    const items: Recipe[] = []
-    let cursor: string | null | undefined
-    do {
-      const page = await client.get<{ items: Recipe[]; pagination?: { nextCursor?: string | null } }>(
-        '/recipes', { method, limit: 100, cursor: cursor ?? undefined }
-      )
-      items.push(...page.items)
-      cursor = page.pagination?.nextCursor
-    } while (cursor)
-    return { items }
-  },
+  listRecipes: (method: string) => allRecords<Recipe>('/recipes', { method }),
   getRecipe: (id: string) => client.get<Recipe>(`/recipes/${encodeURIComponent(id)}`),
   createRecipe: (data: Omit<Recipe, 'id' | 'createdAt'>) => client.post<Recipe>('/recipes', data),
   updateRecipe: (id: string, data: Partial<Recipe>) => client.patch<Recipe>(`/recipes/${encodeURIComponent(id)}`, data),
@@ -215,7 +207,7 @@ export const api = {
     client.patch<RoastBatch>(`/roasts/${id}`, data),
 
   /* 器具 */
-  listEquipment: () => client.get<EquipmentList>('/equipment'),
+  listEquipment: () => allRecords<Equipment>('/equipment'),
   createEquipment: (data: Partial<Equipment>) => client.post<Equipment>('/equipment', data),
   updateEquipment: (id: string, data: Partial<Equipment>) =>
     client.patch<Equipment>(`/equipment/${id}`, data),

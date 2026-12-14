@@ -9,12 +9,11 @@ from sqlalchemy import or_
 
 from ..domain.flavor import FLAVOR_AXIS_KEYS, FLAVOR_AXIS_LABELS
 from ..envelope import ok
-from ..errors import Conflict, Forbidden, NotFound, ValidationFailed
+from ..errors import Conflict, NotFound, ValidationFailed
 from ..extensions import db
 from ..ids import new_id
 from ..models.bean import Bean
 from ..models.brew import BrewRecord
-from ..models.misc import Upload
 from ..models.rest import RestEvent
 from ..models.roast import RoastBatch
 from ..schemas import BeanCreateSchema, BeanUpdateSchema
@@ -22,6 +21,7 @@ from ..security import current_user, ensure_owner
 from ..services import cache
 from ..services.stock import purchased_used_grams
 from ..services.validation import lock_bean_for_stock, used_green_grams
+from .uploads import cleanup_images, image_keys, validate_image_key
 from .helpers import page_size, paginate, parse_date, parse_sort, parse_with, scope
 
 bp = Blueprint("beans", __name__)
@@ -154,28 +154,6 @@ def _validate_bean_quantity(bean: Bean, data: Dict[str, Any]) -> None:
             raise Conflict("购入克数不能小于已使用的生豆克数")
 
 
-def _validate_source_file_key(data: Dict[str, Any]) -> None:
-    """封面对象键必须对应当前用户的上传记录。
-
-    计划书第五节：「后端复用豆子的 ``source_file_key`` 保存对象键，
-    校验该键对应当前用户的上传记录」。
-    """
-    object_key = data.get("sourceFileKey")
-    if not object_key:
-        return
-
-    upload = db.session.query(Upload).filter(Upload.object_key == object_key).first()
-    if upload is None:
-        raise ValidationFailed(
-            "图片不存在或已失效",
-            details={"sourceFileKey": object_key},
-            field="sourceFileKey",
-        )
-    user = current_user()
-    if upload.user_id != (user.id if user else None):
-        raise Forbidden("无权使用该图片")
-
-
 @bp.get("")
 def list_beans():
     """豆子列表（游标分页）。"""
@@ -223,7 +201,7 @@ def create_bean():
     if bean.kind == "purchased_roasted" and "remainingGrams" not in data:
         bean.remaining_grams = bean.weight_grams
     _validate_bean_quantity(bean, data)
-    _validate_source_file_key(data)
+    validate_image_key(data.get("sourceFileKey"), "sourceFileKey")
     db.session.add(bean)
     db.session.commit()
     cache.invalidate("stats")
@@ -242,14 +220,17 @@ def update_bean(bean_id: str):
     _get_bean(bean_id)
     bean = lock_bean_for_stock(bean_id)
     ensure_owner(bean, current_user())
+    old_key = bean.source_file_key
     data = parse_with(BeanUpdateSchema(), partial=True)
     _validate_bean_kind(bean, data)
-    _validate_source_file_key(data)
+    validate_image_key(data.get("sourceFileKey"), "sourceFileKey")
     _apply_fields(bean, data)
     if bean.kind == "purchased_roasted" and "remainingGrams" in data:
         bean.stock_base_grams = bean.remaining_grams + purchased_used_grams(bean)
     _validate_bean_quantity(bean, data)
     db.session.commit()
+    if old_key != bean.source_file_key:
+        cleanup_images([old_key])
     cache.invalidate("stats")
     return ok(_bean_payload(bean))
 
@@ -258,8 +239,16 @@ def update_bean(bean_id: str):
 def delete_bean(bean_id: str):
     """删除豆子（级联删除其下的冲煮与烘焙记录）。"""
     bean = _get_bean(bean_id)
+    keys = {bean.source_file_key}
+    for brew in db.session.query(BrewRecord).filter_by(bean_id=bean_id):
+        keys.update(image_keys(brew))
+        db.session.delete(brew)
+    db.session.query(RestEvent).filter_by(bean_id=bean_id).delete()
+    for roast in db.session.query(RoastBatch).filter_by(bean_id=bean_id):
+        db.session.delete(roast)
     db.session.delete(bean)
     db.session.commit()
+    cleanup_images(keys)
     cache.invalidate("stats")
     return ok({"ok": True})
 

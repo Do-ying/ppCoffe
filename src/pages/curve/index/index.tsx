@@ -47,7 +47,7 @@ export default function CurvePage() {
 
   const { data: brews } = useQuery({
     queryKey: beanId ? ['beanBrews', beanId] : ['brews'],
-    queryFn: () => beanId ? api.beanBrews(beanId) : api.listBrews()
+    queryFn: () => beanId ? api.beanBrews(beanId) : api.listAllBrews()
   })
   const { data: beans } = useQuery({ queryKey: ['beans'], queryFn: api.listBeans })
   const { data: bean } = useQuery({

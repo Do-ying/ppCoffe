@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { View, Text, Input, Textarea, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, isBrowserMode, isLocalMode } from '../../../services'
+import { api, isCloudMode } from '../../../services'
 import { EQUIPMENT_TYPE_LABELS, EQUIPMENT_TYPES, type Equipment } from '../../../domain/types'
 import { pickImages, type PickedImage } from '../../../platform/image'
 import { uploadCoverImage } from '../../../services/uploads'
@@ -92,7 +92,7 @@ export default function EquipmentEditPage() {
       }
       const saved = await (id ? api.updateEquipment(id, payload) : api.createEquipment(payload))
       newImageKey = undefined
-      if (existing?.imageKey && (pickedImage || removeImage)) {
+      if (isCloudMode && existing?.imageKey && (pickedImage || removeImage)) {
         void api.deleteUpload(existing.imageKey).catch(() => {})
       }
       await queryClient.cancelQueries({ queryKey: ['equipment'] })
@@ -122,7 +122,7 @@ export default function EquipmentEditPage() {
     })
     if (!res.confirm) return
     await api.deleteEquipment(id)
-    if (existing?.imageKey) void api.deleteUpload(existing.imageKey).catch(() => {})
+    if (isCloudMode && existing?.imageKey) void api.deleteUpload(existing.imageKey).catch(() => {})
     void queryClient.invalidateQueries({ queryKey: ['equipment'] })
     Taro.showToast({ title: '已删除', icon: 'success' })
     setTimeout(() => Taro.navigateBack(), 600)
@@ -188,7 +188,7 @@ export default function EquipmentEditPage() {
           </View>
         </View>
 
-        {(isLocalMode || isBrowserMode) && (
+        {!isCloudMode && (
           <View className="block">
             <Text className="section-title">器具图片</Text>
             <View className="equipment-cover btn btn--ghost" onClick={chooseImage}>

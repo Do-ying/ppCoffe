@@ -22,7 +22,13 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.io.IOException;
 import java.io.InputStream;
 import org.json.JSONArray;
@@ -146,6 +152,69 @@ public class LocalStorePlugin extends Plugin {
         } catch (IOException | IllegalArgumentException error) {
             call.reject("无法保存图片", "LOCAL_STORAGE", error);
         }
+    }
+
+    @PluginMethod
+    public void readImage(PluginCall call) {
+        try {
+            byte[] bytes = new AtomicFile(imageFile(call)).readFully();
+            if (bytes.length == 0) throw new IOException("照片为空");
+            call.resolve(new JSObject().put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP)));
+        } catch (IOException error) {
+            call.reject("无法读取备份照片", error);
+        }
+    }
+
+    private File backupFile() {
+        return new File(getContext().getCacheDir(), "ppcoffe-export.json");
+    }
+
+    @PluginMethod
+    public void exportBackup(PluginCall call) {
+        File file = backupFile();
+        try {
+            try (FileOutputStream stream = new FileOutputStream(file, !call.getBoolean("first", false))) {
+                stream.write(call.getString("chunk", "").getBytes(StandardCharsets.UTF_8));
+            }
+            if (!call.getBoolean("last", false)) {
+                call.resolve();
+                return;
+            }
+            String date = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
+            Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+                .putExtra(Intent.EXTRA_TITLE, "ppCoffe-" + date + ".json");
+            startActivityForResult(call, picker, "backupDestination");
+        } catch (IOException | ActivityNotFoundException error) {
+            file.delete();
+            call.reject("无法导出备份", error);
+        }
+    }
+
+    @ActivityCallback
+    private void backupDestination(PluginCall call, ActivityResult result) {
+        File file = backupFile();
+        Intent data = result.getData();
+        if (call == null || result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) {
+            file.delete();
+            if (call != null) call.reject("已取消导出");
+            return;
+        }
+        getBridge().execute(() -> {
+            try (InputStream input = new FileInputStream(file);
+                 OutputStream output = getContext().getContentResolver().openOutputStream(data.getData(), "wt")) {
+                if (output == null) throw new IOException("文件不可写");
+                byte[] buffer = new byte[65536];
+                int length;
+                while ((length = input.read(buffer)) != -1) output.write(buffer, 0, length);
+            } catch (IOException | SecurityException error) {
+                call.reject("写入备份失败", error);
+                return;
+            } finally {
+                file.delete();
+            }
+            call.resolve();
+        });
     }
 
     @PluginMethod

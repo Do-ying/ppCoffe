@@ -7352,6 +7352,14 @@
             "type": "string",
             "nullable": true
           },
+          "imageKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "imageUrl": {
+            "type": "string",
+            "nullable": true
+          },
           "notes": {
             "type": "string",
             "nullable": true
@@ -8411,6 +8419,14 @@
             "type": "string",
             "nullable": true
           },
+          "imageKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "imageUrl": {
+            "type": "string",
+            "nullable": true
+          },
           "notes": {
             "type": "string",
             "nullable": true
@@ -8444,6 +8460,14 @@
             "nullable": true
           },
           "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "imageKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "imageUrl": {
             "type": "string",
             "nullable": true
           },
@@ -8530,7 +8554,8 @@
             "enum": [
               "brew",
               "roast",
-              "bean"
+              "bean",
+              "equipment"
             ]
           }
         },
@@ -8545,6 +8570,10 @@
             "type": "string"
           },
           "dataUri": {
+            "type": "string",
+            "nullable": true
+          },
+          "purpose": {
             "type": "string",
             "nullable": true
           },

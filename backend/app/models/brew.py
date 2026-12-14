@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ..extensions import Base
+from ..extensions import Base, db
 from .mixins import TimestampMixin, to_iso
 
 __all__ = ["BrewRecord", "BrewCurve"]
@@ -83,7 +83,18 @@ class BrewRecord(Base, TimestampMixin):
         if self.review:
             data["review"] = self.review
         if self.images:
-            data["images"] = self.images
+            from .bean import Bean
+            from .misc import Upload
+
+            # 旧记录可能包含外部图片，仅刷新本用户已登记的对象地址。
+            keys = [image.get("objectKey") for image in self.images]
+            owned = {key for key, in db.session.query(Upload.object_key).filter(
+                Upload.user_id == self.user_id, Upload.object_key.in_(keys)
+            )}
+            data["images"] = [
+                {**image, "url": Bean._fresh_image_url(image["objectKey"]) or image.get("url")}
+                if image.get("objectKey") in owned else image for image in self.images
+            ]
         if with_curve:
             data["curve"] = self.curve.to_dict() if self.curve else {"source": "plan", "points": [], "stages": []}
         return data

@@ -15,11 +15,19 @@ import { usePeakWindows } from '../../store/usePeakWindows'
 import { chartPalette } from '../../styles/colors'
 import BackBar from '../../components/back-bar'
 import PeakWindowEditor from '../../components/peak-window'
-import { isBrowserMode } from '../../services'
+import { client, isBrowserMode, isLocalMode } from '../../services'
+import type { BackupSettings } from '../../services/browserBackup'
 
 import './index.scss'
 
 const MODES: ThemeMode[] = ['dark', 'light', 'auto']
+
+function writeSettings(settings: BackupSettings) {
+  const prefix = isBrowserMode ? 'ppcoffe.browser.' : 'ppcoffe.'
+  for (const key of ['theme', 'roasting', 'quickMethods', 'peakWindows'] as const) {
+    Taro.setStorageSync(prefix + key, settings[key])
+  }
+}
 
 function pickBackup(restore: (file: File) => void) {
   const input = document.createElement('input')
@@ -49,23 +57,60 @@ export default function SettingsPage() {
   const switchColor = chartPalette(theme).signal
   const checkboxColor = chartPalette('light').signal
 
+  const [busy, setBusy] = useState(false)
+  const preferences = (): BackupSettings => {
+    const { defaultWindow, beanWindows } = usePeakWindows.getState()
+    return { theme: mode, roasting: roastingEnabled, quickMethods: methodIds, peakWindows: { defaultWindow, beanWindows } }
+  }
+
+  const cleanPhotos = async () => {
+    if (busy) return
+    const { confirm } = await Taro.showModal({ title: '清理未使用的照片',
+      content: '只清理超过 24 小时且没有豆子、器具或冲煮记录使用的本机照片。不会删除系统相册中的原图。',
+      confirmText: '清理' })
+    if (!confirm) return
+    setBusy(true)
+    try {
+      const { count } = await client.post<{ count: number }>('/uploads/cleanup')
+      void Taro.showToast({ title: `已清理 ${count} 张照片`, icon: 'none' })
+    } catch {
+      void Taro.showToast({ title: '清理失败，请重试', icon: 'none' })
+    } finally { setBusy(false) }
+  }
+
   const backup = async () => {
-    try { await (await import('../../services/browserBackup')).downloadBrowserBackup() }
-    catch { void Taro.showToast({ title: '备份导出失败', icon: 'none' }) }
+    if (busy) return
+    setBusy(true)
+    try {
+      await (await import('../../services/browserBackup')).downloadBackup(preferences())
+      if (isLocalMode) void Taro.showToast({ title: '备份已导出', icon: 'success' })
+    } catch (error) {
+      void Taro.showToast({ title: error instanceof Error ? error.message : '备份导出失败', icon: 'none' })
+    } finally { setBusy(false) }
   }
 
   const restore = async (file: File) => {
+    if (busy) return
+    setBusy(true)
     try {
-      const pending = await (await import('../../services/browserBackup')).readBrowserBackup(file)
+      const pending = await (await import('../../services/browserBackup')).readBackup(file)
+      const { beans, brews, roasts, equipment, restEvents, recipes } = pending.data
       const confirm = await Taro.showModal({ title: '恢复备份',
-        content: `将用备份中的 ${pending.data.beans.length} 支豆子和 ${pending.data.brews.length} 条冲煮记录替换这个网页 App 的当前数据。`,
+        content: `备份包含 ${beans.length} 支豆子、${brews.length} 条冲煮、${roasts.length} 炉烘焙、${restEvents.length} 条养豆记录、${equipment.length} 件器具、${recipes?.length ?? 0} 个方案和 ${pending.photoCount} 张照片。将替换本机全部记录、照片、风味词库${pending.settings ? '和偏好设置' : ''}，无法撤销。`,
         confirmText: '恢复' })
       if (!confirm.confirm) return
-      await pending.apply()
+      const previous = preferences()
+      try {
+        if (pending.settings) writeSettings(pending.settings)
+        await pending.apply()
+      } catch (error) {
+        if (pending.settings) writeSettings(previous)
+        throw error
+      }
       window.location.reload()
     } catch (error) {
       void Taro.showToast({ title: error instanceof Error ? error.message : '恢复备份失败', icon: 'none' })
-    }
+    } finally { setBusy(false) }
   }
 
   return (
@@ -156,12 +201,13 @@ export default function SettingsPage() {
           {editingPeakWindow && <PeakWindowEditor onSaved={() => setEditingPeakWindow(false)} />}
         </View>
 
-        {isBrowserMode && <View className="block">
+        {(isBrowserMode || isLocalMode) && <View className="block">
           <Text className="section-title">本机数据</Text>
-          <Text className="block__hint dim">换手机或清理网站数据前，可导出记录和照片。</Text>
+          <Text className="block__hint dim">App 和网页可互相恢复记录、照片、赏味期和偏好设置。备份不含识别接口密钥。</Text>
           <View className="panel panel--flush settings-group">
-            <Button className="settings-row" onClick={() => void backup()}><Text>导出备份</Text><Text className="settings-row__action">›</Text></Button>
-            <Button className="settings-row" onClick={() => pickBackup(file => void restore(file))}><Text>恢复备份</Text><Text className="settings-row__action">›</Text></Button>
+            <Button className="settings-row" disabled={busy} onClick={() => void backup()}><Text>导出备份</Text><Text className="settings-row__action">›</Text></Button>
+            <Button className="settings-row" disabled={busy} onClick={() => pickBackup(file => void restore(file))}><Text>恢复备份</Text><Text className="settings-row__action">›</Text></Button>
+            <Button className="settings-row" disabled={busy} onClick={() => void cleanPhotos()}><Text>清理未使用的照片</Text><Text className="settings-row__action">›</Text></Button>
           </View>
         </View>}
 

@@ -119,7 +119,10 @@ def decode_cursor(cursor: Optional[str]) -> Optional[Dict[str, Any]]:
         return None
     try:
         padded = cursor + "=" * (-len(cursor) % 4)
-        return json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+        result = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+        if not isinstance(result, dict) or not result:
+            raise InvalidParam("游标格式不合法")
+        return result
     except (ValueError, binascii.Error, UnicodeDecodeError):
         raise InvalidParam("游标格式不合法")
 
@@ -210,29 +213,32 @@ def paginate(
     """
     limit = max(1, min(limit, current_app.config.get("MAX_PAGE_SIZE", 100)))
 
+    # 排序键相同时仍有唯一顺序，包括同一秒录入的多条记录。
+    if not any(column is model.id for column, _ in sort_fields):
+        sort_fields = [*sort_fields, (model.id, sort_fields[-1][1])]
     payload = decode_cursor(cursor)
     if payload:
-        clauses = []
-        for index, (column, desc) in enumerate(sort_fields):
-            prefix_clauses = []
-            for prev_index in range(index):
-                prev_col, prev_desc = sort_fields[prev_index]
-                prev_value = payload.get(prev_col.key)
-                if prev_value is None:
-                    continue
-                prefix_clauses.append(
-                    prev_col == prev_value if not prev_desc else prev_col == prev_value
-                )
-            value = payload.get(column.key)
+        clauses, prefix = [], []
+        for column, desc in sort_fields:
+            if column.key not in payload:
+                raise InvalidParam("分页游标与排序条件不匹配，请刷新列表")
+            value = payload[column.key]
             if value is None:
+                # MySQL 和 SQLite 升序时 NULL 排在最前，降序时排在最后。
+                if not desc:
+                    clauses.append(and_(*prefix, column.isnot(None)))
+                prefix.append(column.is_(None))
                 continue
+            if column.type.python_type is datetime:
+                value = parse_datetime(value, name="cursor")
+            elif column.type.python_type is date:
+                value = parse_date(value, name="cursor")
             comparison = column < value if desc else column > value
-            if prefix_clauses:
-                clauses.append(and_(*prefix_clauses, comparison))
-            else:
-                clauses.append(comparison)
-        if clauses:
-            query = query.filter(or_(*clauses))
+            if desc and column.nullable:
+                comparison = or_(comparison, column.is_(None))
+            clauses.append(and_(*prefix, comparison))
+            prefix.append(column == value)
+        query = query.filter(or_(*clauses))
 
     for column, desc in sort_fields:
         query = query.order_by(column.desc() if desc else column.asc())

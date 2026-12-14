@@ -1,10 +1,6 @@
 """上传接口：``/api/v1/uploads``。
 
-前端流程（docs/02-接口契约.md 第 5.5.3 节）：
-
-    pickImages → presign → Taro.uploadFile(PUT uploadUrl) → 用 objectKey + publicUrl 关联记录
-
-图片流量不经过应用服务器（预签名直传）；``POST /uploads`` 仅作为直传兜底。
+前端通过 POST /uploads 上传图片，预签名 PUT 接口继续供直传客户端使用。
 """
 
 from __future__ import annotations
@@ -19,10 +15,12 @@ from typing import Any, Dict, Tuple
 from flask import Blueprint, Response, current_app, request, send_file
 
 from ..envelope import ok
-from ..errors import InvalidParam, NotFound, ValidationFailed
+from ..errors import Forbidden, InvalidParam, NotFound, ValidationFailed
 from ..extensions import db
 from ..ids import new_id
-from ..models.misc import Upload
+from ..models.bean import Bean
+from ..models.brew import BrewRecord
+from ..models.misc import Equipment, Upload
 from ..schemas import PresignSchema, UploadCreateSchema
 from ..security import current_user
 from ..services.storage import LocalStorage, get_storage
@@ -147,24 +145,54 @@ def upload():
     return ok(record.to_dict(), status=201)
 
 
+def validate_image_key(key, field):
+    if not key:
+        return
+    upload = db.session.query(Upload).filter_by(object_key=key).with_for_update().first()
+    if upload is None:
+        raise ValidationFailed("图片不存在或已失效", field=field)
+    user = current_user()
+    if upload.user_id != (user.id if user else None):
+        raise Forbidden("无权使用该图片")
+
+
+def image_keys(brew):
+    return {image.get("objectKey") for image in brew.images or []}
+
+
+def cleanup_images(keys):
+    """只处理本次解除关联的图片。业务事务已提交，清理失败时保留上传记录。"""
+    candidates = set(keys) - {None, ""}
+    if not candidates:
+        return
+    user = current_user()
+    try:
+        uploads = db.session.query(Upload).filter(
+            Upload.object_key.in_(candidates), Upload.user_id == (user.id if user else None)
+        ).with_for_update().all()
+        if not uploads:
+            return
+        used = {key for key, in db.session.query(Bean.source_file_key).filter(Bean.source_file_key.in_(candidates))}
+        used.update(key for key, in db.session.query(Equipment.image_key).filter(Equipment.image_key.in_(candidates)))
+        for images, in db.session.query(BrewRecord.images).filter(BrewRecord.images.isnot(None)):
+            used.update(image.get("objectKey") for image in images or [])
+        for upload in uploads:
+            if upload.object_key not in used:
+                get_storage().delete_object(upload.object_key)
+                db.session.delete(upload)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("清理未引用的照片失败")
+
+
 @bp.delete("")
 def delete_upload():
-    """删除对象。"""
+    """删除不再被记录引用的对象。"""
     object_key = request.args.get("objectKey")
     if not object_key:
         raise InvalidParam("缺少 objectKey 参数", field="objectKey")
-
-    storage = get_storage()
-    try:
-        storage.delete_object(object_key)
-    except Exception:
-        pass
-
-    record = db.session.query(Upload).filter(Upload.object_key == object_key).one_or_none()
-    if record is not None:
-        db.session.delete(record)
-        db.session.commit()
-
+    cleanup_images([object_key])
     return ok({"ok": True})
 
 

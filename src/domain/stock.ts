@@ -14,9 +14,12 @@ export function purchasedStock(bean: Bean, brews: BrewRecord[]) {
   return remaining(bean.stockBaseGrams ?? bean.remainingGrams ?? bean.weightGrams ?? 0, purchasedGramsUsed(bean.id, brews))
 }
 
+export function roastedGramsUsed(roastId: string, brews: BrewRecord[]) {
+  return brews.reduce((grams, brew) => brew.roastBatchId === roastId ? grams + doseGrams(brew) : grams, 0)
+}
+
 export function roastedStock(roast: RoastBatch, brews: BrewRecord[]) {
-  const used = brews.reduce((grams, brew) => brew.roastBatchId === roast.id ? grams + doseGrams(brew) : grams, 0)
-  return remaining(roast.outGrams, used)
+  return remaining(roast.outGrams, roastedGramsUsed(roast.id, brews))
 }
 
 /** 生豆只有原料和所有炉次都用完才归档，记录始终保留。 */

@@ -31,6 +31,7 @@ from ..schemas import CompareRoastsSchema, RoastCreateSchema, RoastImportSchema,
 from ..security import current_user, ensure_owner
 from ..services import cache
 from ..services.validation import assert_roast_quantity, lock_bean_for_stock
+from .uploads import cleanup_images, image_keys
 from .helpers import page_size, paginate, parse_datetime, parse_sort, parse_with, scope
 
 bp = Blueprint("roasts", __name__)
@@ -343,13 +344,16 @@ def delete_roast(roast_id: str):
     cascade = request.args.get("cascade") == "true"
     if not cascade and _has_linked_records(roast.id):
         raise Conflict("请先处理关联的冲煮和养豆记录")
+    keys = set()
     if cascade:
         for brew in db.session.query(BrewRecord).filter_by(roast_batch_id=roast.id).with_for_update().all():
+            keys.update(image_keys(brew))
             db.session.delete(brew)
         for event in db.session.query(RestEvent).filter_by(roast_batch_id=roast.id).with_for_update().all():
             db.session.delete(event)
     db.session.delete(roast)
     db.session.commit()
+    cleanup_images(keys)
 
     cache.invalidate("stats")
     return ok({"ok": True})

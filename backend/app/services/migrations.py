@@ -31,6 +31,10 @@ _ADDED_COLUMNS: Dict[str, List[tuple]] = {
         ("flavor_guidance", "JSON", "豆子风味指导"),
         ("stock_base_grams", "FLOAT", "盘点时的余量加上已记账粉量(g)"),
     ],
+    "equipment": [
+        ("image_key", "VARCHAR(512)", "器具封面对象键"),
+        ("image_url", "TEXT", "器具封面地址"),
+    ],
     "brews": [("stock_tracked", "BOOLEAN", "计入成品豆库存")],
     "roasts": [
         ("roast_level", "VARCHAR(32)", "每炉烘焙度"),

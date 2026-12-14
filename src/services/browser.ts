@@ -61,7 +61,13 @@ async function transaction<T>(write: boolean, run: (tx: IDBTransaction, done: (v
     let value: T
     tx.oncomplete = () => resolve(value)
     tx.onabort = () => reject(tx.error ?? new Error('无法保存到浏览器'))
-    run(tx, result => { value = result }, error => { reject(error); tx.abort() })
+    const fail = (error: unknown) => { reject(error); tx.abort() }
+    try {
+      run(tx, result => { value = result }, fail)
+    } catch (error) {
+      // 同步写入异常也必须回滚已排队的 clear / put。
+      fail(error)
+    }
   })
 }
 
@@ -95,8 +101,10 @@ export const browserTransport: Transport = {
     const upload = options.url === '/uploads' && options.method === 'POST'
       ? options.data as { filename: string; dataUri: string } : undefined
     const blob = upload ? await fetch(upload.dataUri).then(response => response.blob()) : undefined
-    const removed = options.url === '/uploads' && options.method === 'DELETE' && typeof options.params?.objectKey === 'string'
-      ? options.params.objectKey : undefined
+    const removed: string[] = []
+    if (options.url === '/uploads' && options.method === 'DELETE' && typeof options.params?.objectKey === 'string') {
+      removed.push(options.params.objectKey)
+    }
 
     const result = await transaction<T>(write, (tx, done, fail) => {
       const records = tx.objectStore('records')
@@ -109,10 +117,10 @@ export const browserTransport: Transport = {
           snapshot.flavorCategories ??= flavors.result ?? FLAVOR_CATEGORIES
           const data = upload && blob ? { ...upload, dataUri: filePrefix + upload.filename, sizeBytes: blob.size }
             : mapUrls(options.data, url => keys.has(url) ? filePrefix + keys.get(url) : url)
-          const response = createCoffeeHandler(snapshot, nextId)
+          const response = createCoffeeHandler(snapshot, nextId, removed)
             .request<T>({ ...options, data })
           if (upload && blob) photos.put({ key: upload.filename, blob })
-          if (removed) photos.delete(removed)
+          removed.forEach(key => photos.delete(key))
           if (write) {
             records.put(snapshot, 'snapshot')
             if (options.url === '/flavor-wheel') {
@@ -146,7 +154,7 @@ export const browserTransport: Transport = {
         }
       }
     })
-    if (removed) releaseUrl(removed)
+    removed.forEach(releaseUrl)
     return result
   }
 }
